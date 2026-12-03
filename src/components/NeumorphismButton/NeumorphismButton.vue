@@ -245,31 +245,34 @@ function handleClick(event: MouseEvent): void {
   border-radius: var(--nm-border-radius-full);
 }
 
-.nm-button--circle {
-  border-radius: var(--nm-border-radius-full);
+/// 图标钮（circle / square）的边长：宽 = 高 = `size`。
+///
+/// 为什么宽高必须同源：`.nm-button--sized` 的 `min-height` 恒压过 `height`
+/// （CSS 里 min-* 优先于定值），`size="120"` 会把高度抬到 120px。宽度若另取一个
+/// 来源——旧实现读档位 token `--nm-button-min-height`（恒定 44px）——结果就是
+/// 44 宽 × 120 高的纵向胶囊；`size="26"` 时反过来被撑成 44×44，size 完全失效。
+/// 方形钮 2026-11 已按此修好，圆形钮当时漏了。
+///
+/// 变量选择：数字 `size` 路径只下发 `--nm-button-sz-height`；fallback 到 `md`
+/// 锚点覆盖「没传 size」的默认情况。
+@mixin nm-icon-button-side {
+  width: var(--nm-button-sz-height, var(--nm-button-min-height-md));
+  height: var(--nm-button-sz-height, var(--nm-button-min-height-md));
+  // padding 必须压 0：数字路径的 pad-x 按锚点插值（26px → 16px），会撑宽图标钮
   padding: 0;
-  width: var(--nm-button-min-height);
-  height: var(--nm-button-min-height);
-  // 触屏：圆形钮最小 44×44
+  // 触屏：图标钮不能因为 size 小就点不中（此时 min-* 赢，仍是正方）
   @include nm-touch-min;
 }
 
-// 方形钮（2026-11）：图标钮要的是「宽 = 高 = size」，与 circle 的区别只有圆角。
-//
-// 为什么读 `--nm-button-sz-height` 而不是 `--nm-button-min-height`：circle 读的是
-// 三档 token（44px 恒定），数字 `size` 路径下那是另一个变量——`:size="26"` 只写
-// `--nm-button-sz-height`，圆钮会拿到未定义的 `--nm-button-min-height`，退化成
-// 默认几何量。fallback 链让方形钮同时兼容档位路径（class 触发的三档仍在样式表里）。
-//
-// `padding: 0` 也必须压：数字路径的 `pad-x` 按锚点插值（26px → 16px），图标钮会
-// 被撑成胶囊，宽度不再等于高度。
+.nm-button--circle {
+  border-radius: var(--nm-border-radius-full);
+  @include nm-icon-button-side;
+}
+
+// 方形钮（2026-11）：图标钮要的形状，与 circle 的区别只有圆角（见上面 mixin）。
 .nm-button--square {
   border-radius: var(--nm-border-radius-sm);
-  padding: 0;
-  width: var(--nm-button-sz-height, var(--nm-button-min-height-md));
-  height: var(--nm-button-sz-height, var(--nm-button-min-height-md));
-  // 触屏：与 circle 同一套兜底（图标钮不能因为 26px 而点不中）
-  @include nm-touch-min;
+  @include nm-icon-button-side;
 }
 
 // ---------- Style variants ----------

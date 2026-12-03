@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { computed } from 'vue'
 import { mount } from '@vue/test-utils'
 import NeumorphismButton from './NeumorphismButton.vue'
@@ -159,6 +161,46 @@ describe('NeumorphismButton', () => {
       const wrapper = mount(NeumorphismButton, { props: { shape } })
       expect(wrapper.find('button').classes()).toContain(`nm-button--${shape}`)
     }
+  })
+
+  // 图标钮的边长必须来自 size 轴（2026-12 修复）。
+  //
+  // happy-dom 不算布局，所以这里断言**样式源码**而不是渲染结果。真正的判据是
+  // 一场 CSS 权重之争：`.nm-button--sized` 的 `min-height` 恒压过 `height`。
+  // 旧实现里圆形钮的宽度读档位 token（恒定 44px）、高度被 min-height 抬到 size，
+  // 于是 `size="120"` 量出来是 44×120 的纵向胶囊，`size="26"` 又被撑成 44×44。
+  // 方形钮 2026-11 修过，圆形钮漏了——所以这条守卫同时盯两者，防第三次分化。
+  describe('图标钮边长：宽高同源（size 轴）', () => {
+    const SOURCE = readFileSync(resolve(__dirname, './NeumorphismButton.vue'), 'utf8')
+
+    it('mixin 的 width / height 读同一个 size 变量，且压掉 padding', () => {
+      const mixin = SOURCE.match(/@mixin nm-icon-button-side \{([\s\S]*?)\n\}/)?.[1] ?? ''
+      expect(mixin, '@mixin nm-icon-button-side 不存在（circle/square 的边长来源）').not.toBe('')
+      const width = mixin.match(/^\s*width:\s*(.+);$/m)?.[1] ?? ''
+      const height = mixin.match(/^\s*height:\s*(.+);$/m)?.[1] ?? ''
+      expect(width).toContain('--nm-button-sz-height')
+      // 宽高必须是同一个表达式：谁单独换来源，钮就会变长条
+      expect(width).toBe(height)
+      // pad-x 按锚点插值（26px → 16px），图标钮会因此被撑宽
+      expect(mixin).toContain('padding: 0')
+    })
+
+    it('circle 与 square 都通过该 mixin 取边长，只差圆角', () => {
+      for (const shape of ['circle', 'square']) {
+        const block =
+          SOURCE.match(new RegExp(`\\.nm-button--${shape} \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? ''
+        expect(block, `.nm-button--${shape} 样式块不存在`).not.toBe('')
+        expect(block).toContain('@include nm-icon-button-side')
+        expect(block).toMatch(/border-radius:/)
+        // 边长不许在形状块里另写一份（那正是漂移的入口）
+        expect(block).not.toMatch(/^\s*(width|height):/m)
+      }
+    })
+
+    it('没有裸读档位高度的宽度声明（那个 bug 的形状）', () => {
+      expect(SOURCE).not.toMatch(/width:\s*var\(--nm-button-min-height\)/)
+      expect(SOURCE).not.toMatch(/height:\s*var\(--nm-button-min-height\)/)
+    })
   })
 
   // `variant="ghost"` + `shape="square"`（2026-11）：卡头图标钮的官方组合。
