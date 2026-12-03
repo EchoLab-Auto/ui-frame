@@ -12,9 +12,22 @@ export interface NeumorphismGlobalConfig {
      * 默认视觉预设。玻璃是其中一档（`glass` / `glass-raised` / `glass-pressed`），
      * 这里一并放开，否则「全站默认玻璃」无从配置。
      */
-    variant?: 'raised' | 'pressed' | 'primary' | 'glow' | 'glass' | 'glass-raised' | 'glass-pressed'
+    variant?:
+      | 'raised'
+      | 'pressed'
+      | 'ghost'
+      | 'primary'
+      | 'glow'
+      | 'glass'
+      | 'glass-raised'
+      | 'glass-pressed'
     size?: number
-    shape?: 'rounded' | 'pill' | 'circle'
+    /**
+     * 默认钮形。**取值必须与组件里 `ButtonShape` 逐项一致**——这里曾漏掉
+     * `square`（2026-11 发布）与 `ghost`，调用方写「全站图标钮方形」会被类型
+     * 挡下，而运行时其实认得。漂移由 `useConfig.test.ts` 的源码比对守卫拦截。
+     */
+    shape?: 'rounded' | 'pill' | 'circle' | 'square'
   }
   /** Default input props applied to all NeumorphismInput instances */
   input?: {
