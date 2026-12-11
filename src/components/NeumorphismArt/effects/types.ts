@@ -10,8 +10,13 @@ export type ArtEffectName = 'pixel-field' | 'particles' | 'waves' | 'goo' | 'asc
  * 图片蒙版：把图片按亮度重绘成点阵时「每格画什么」。
  * - `ascii`：字符梯度（` .·:-=+*#%@`）
  * - `dots`：波点（半调网点，直径随亮度变化）
+ * - `particles`：粒子人像（粒子在「锁住 / 解锁」两态间按指针距离排队归位）
+ *
+ * 注意 `particles` 与 `ArtEffectName` 里的 `'particles'` **不是一回事**：
+ * 后者是没有图片输入的独立粒子场动画，前者是「图片 → 粒子点阵」的一个蒙版。
+ * 两者处在不同层（effect 表 vs mask 表），从不互换。
  */
-export type ArtMaskName = 'ascii' | 'dots'
+export type ArtMaskName = 'ascii' | 'dots' | 'particles'
 
 export interface ArtPointer {
   x: number

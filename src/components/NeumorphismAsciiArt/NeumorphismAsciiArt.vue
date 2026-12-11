@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, watchEffect } from 'vue'
 import { useArtRenderer } from '@/composables/useArtRenderer'
 import { useLocale } from '@/composables/useLocale'
 import type { ArtMaskName } from '@/components/NeumorphismArt/effects'
@@ -22,6 +22,9 @@ export interface NeumorphismAsciiArtProps {
    * 图片蒙版：把图片按亮度重绘成什么点阵。
    * - `ascii`（默认）：字符梯度 ` .·:-=+*#%@`
    * - `dots`：波点（半调网点，直径随亮度连续变化）
+   * - `particles`：粒子人像——静止时是一张**单色网点照片**（半调），悬停时粒子
+   *   从指针处向外散开，露出压在下面的彩色原图。需要同时开 `reactive`；关掉
+   *   （或触屏、系统要求减少动态）时停在静止态，也就是那张完整的网点照片。
    */
   mask?: AsciiArtMask
   /** 波点蒙版：暗部波点直径（px） */
@@ -125,8 +128,30 @@ useArtRenderer({
   idleFps: 30,
 })
 
+/**
+ * 「忘了开 reactive」是这个蒙版最容易踩的坑：粒子人像的卖点就是锁住 / 解锁，
+ * 而 `reactive` 默认 false —— 不警告的话用户看到的只是一张静态点阵图，会以为
+ * 功能没做出来。只警告一次（每次渲染都刷会淹掉控制台）。
+ */
+let warnedParticlesNeedsReactive = false
+watchEffect(() => {
+  if (props.mask !== 'particles' || props.reactive || warnedParticlesNeedsReactive) return
+  warnedParticlesNeedsReactive = true
+  console.warn(
+    '[NeumorphismAsciiArt] mask="particles" 的「悬停散开露照片」需要 reactive；' +
+      '当前未开启，只会显示静止的网点人像。'
+  )
+})
+
+/** 蒙版 → 无障碍文案键（新增蒙版时在这里补一行，别让读屏用户听到错的描述） */
+const MASK_LABEL_KEYS = {
+  ascii: 'asciiArtLabel',
+  dots: 'dotArtLabel',
+  particles: 'particleArtLabel',
+} as const
+
 const resolvedAriaLabel = computed(
-  () => props.ariaLabel || t(props.mask === 'dots' ? 'dotArtLabel' : 'asciiArtLabel')
+  () => props.ariaLabel || t(MASK_LABEL_KEYS[props.mask] ?? 'asciiArtLabel')
 )
 
 function toCssLength(v: string | number): string {

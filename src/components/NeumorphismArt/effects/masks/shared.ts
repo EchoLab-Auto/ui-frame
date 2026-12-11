@@ -65,15 +65,30 @@ export function fitGrid(
 }
 
 /**
- * 采样亮度：把图片缩到栅格尺寸（离屏 canvas，比例相同故无形变），
- * 逐格取 Rec.601 加权亮度，再按自身 [min, max] 直方图拉伸到 0~1
- * （中间调图片也能用满整个梯度）。
+ * 一次采样的结果：亮度 + 原色。
+ *
+ * `rgb` 只在需要"照片透出来"的蒙版（`particles`）里用得上——其余蒙版按亮度
+ * 上色，多存一份颜色是白占内存。所以它是**同一趟扫描的副产品**，不是第二次
+ * 采样：这里本来就拿到了 `getImageData` 的全部字节，顺手扣下来比让消费方再
+ * 画一次便宜得多。
  */
-export function sampleLuminance(
+export interface SampledGrid {
+  /** 每格亮度 0~1（已直方图拉伸） */
+  lum: Float32Array
+  /** 每格 RGB（3 字节/格，未拉伸——照片要的是原色，不是归一化后的亮度） */
+  rgb: Uint8Array
+}
+
+/**
+ * 采样：把图片缩到栅格尺寸（离屏 canvas，比例相同故无形变），逐格取
+ * Rec.601 加权亮度，再按自身 [min, max] 直方图拉伸到 0~1（中间调图片也能
+ * 用满整个梯度）。RGB 原样保留。
+ */
+export function samplePixels(
   img: HTMLImageElement,
   cols: number,
   rows: number
-): Float32Array | null {
+): SampledGrid | null {
   if (typeof document === 'undefined') return null
   const off = document.createElement('canvas')
   off.width = cols
@@ -83,9 +98,16 @@ export function sampleLuminance(
   octx.drawImage(img, 0, 0, cols, rows)
   const pixels = octx.getImageData(0, 0, cols, rows).data
   const lum = new Float32Array(cols * rows)
+  const rgb = new Uint8Array(cols * rows * 3)
   for (let i = 0; i < lum.length; i++) {
     const p = i * 4
-    lum[i] = (0.2126 * pixels[p] + 0.7152 * pixels[p + 1] + 0.0722 * pixels[p + 2]) / 255
+    const r = pixels[p]
+    const g = pixels[p + 1]
+    const b = pixels[p + 2]
+    lum[i] = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+    rgb[i * 3] = r
+    rgb[i * 3 + 1] = g
+    rgb[i * 3 + 2] = b
   }
   let min = 1
   let max = 0
@@ -97,7 +119,16 @@ export function sampleLuminance(
   if (range > 0.02) {
     for (let i = 0; i < lum.length; i++) lum[i] = (lum[i] - min) / range
   }
-  return lum
+  return { lum, rgb }
+}
+
+/** 只要亮度（字符画 / 波点用；内部走同一趟采样）。 */
+export function sampleLuminance(
+  img: HTMLImageElement,
+  cols: number,
+  rows: number
+): Float32Array | null {
+  return samplePixels(img, cols, rows)?.lum ?? null
 }
 
 /** 呼吸相位的三角预分解 */

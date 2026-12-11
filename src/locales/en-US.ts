@@ -27,6 +27,7 @@ export const enUS: LocaleMessages = {
   artLabel: 'Generative art canvas',
   asciiArtLabel: 'ASCII art',
   dotArtLabel: 'Dot pattern',
+  particleArtLabel: 'Particle portrait',
 
   // GraphView
   graphLabel: 'Node graph: arrow keys to move selection, Enter to select, +/- to zoom, 0 to fit',

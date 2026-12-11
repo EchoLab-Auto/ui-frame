@@ -2,6 +2,7 @@ import type { ArtMaskName } from '../types'
 import type { ImageMask } from './types'
 import { asciiMask } from './ascii-mask'
 import { dotMask } from './dot-mask'
+import { particleMask } from './particle-mask'
 
 /**
  * 图片蒙版表。新增蒙版只需在这里登记：
@@ -10,6 +11,7 @@ import { dotMask } from './dot-mask'
 export const ART_MASKS: Record<ArtMaskName, ImageMask> = {
   ascii: asciiMask,
   dots: dotMask,
+  particles: particleMask,
 }
 
 /** 取蒙版；未知名称回退字符画（和 `ArtEffect` 的回退策略一致） */
@@ -28,3 +30,4 @@ export {
   dotRadiusFor,
 } from './dot-mask'
 export type { DotGeometry } from './dot-mask'
+export { particleMask } from './particle-mask'

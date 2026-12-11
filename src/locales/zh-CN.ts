@@ -27,6 +27,7 @@ export const zhCN: LocaleMessages = {
   artLabel: '动态效果画布',
   asciiArtLabel: '字符画',
   dotArtLabel: '波点画',
+  particleArtLabel: '粒子人像',
 
   // GraphView
   graphLabel: '节点图：方向键切换节点，Enter 选中，加减键缩放，0 适应视图',

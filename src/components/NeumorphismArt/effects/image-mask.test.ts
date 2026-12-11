@@ -78,10 +78,11 @@ function primeGrid(state: ArtState, lum: number[], cols: number, rows: number) {
 }
 
 describe('图片蒙版注册表', () => {
-  it('字符画与波点都在册，未知名称回退字符画', () => {
-    expect(Object.keys(ART_MASKS).sort()).toEqual(['ascii', 'dots'])
+  it('三种蒙版都在册，未知名称回退字符画', () => {
+    expect(Object.keys(ART_MASKS).sort()).toEqual(['ascii', 'dots', 'particles'])
     expect(resolveMask('dots').name).toBe('dots')
     expect(resolveMask('ascii').name).toBe('ascii')
+    expect(resolveMask('particles').name).toBe('particles')
     expect(resolveMask(undefined).name).toBe('ascii')
     // 运行期拿到脏值也不炸（如 SSR 注水、旧版序列化数据）
     expect(resolveMask('nope' as never).name).toBe('ascii')

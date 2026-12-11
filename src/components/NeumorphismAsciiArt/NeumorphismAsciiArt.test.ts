@@ -48,6 +48,34 @@ describe('NeumorphismAsciiArt', () => {
     expect(canvas.attributes('aria-label')).toBeTruthy()
   })
 
+  it('默认无障碍文案随蒙版走（粒子人像不能读成「字符画」）', () => {
+    // 读屏用户听到的描述必须与看到的图案一致；蒙版是新增维度，最容易漏
+    const ascii = mount(NeumorphismAsciiArt, { props: { src: '/test.jpg' } })
+    expect(ascii.find('canvas').attributes('aria-label')).toBe('字符画')
+    const dots = mount(NeumorphismAsciiArt, { props: { src: '/test.jpg', mask: 'dots' } })
+    expect(dots.find('canvas').attributes('aria-label')).toBe('波点画')
+    const particles = mount(NeumorphismAsciiArt, {
+      props: { src: '/test.jpg', mask: 'particles', reactive: true },
+    })
+    expect(particles.find('canvas').attributes('aria-label')).toBe('粒子人像')
+  })
+
+  it('mask=particles 但没开 reactive 时警告一次（否则用户以为功能没做出来）', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mount(NeumorphismAsciiArt, { props: { src: '/test.jpg', mask: 'particles' } })
+    const relevant = warn.mock.calls.filter(c => String(c[0]).includes('reactive'))
+    expect(relevant).toHaveLength(1)
+    warn.mockRestore()
+  })
+
+  it('开了 reactive 就不警告', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mount(NeumorphismAsciiArt, { props: { src: '/test.jpg', mask: 'particles', reactive: true } })
+    const relevant = warn.mock.calls.filter(c => String(c[0]).includes('reactive'))
+    expect(relevant).toHaveLength(0)
+    warn.mockRestore()
+  })
+
   it('applies custom aria-label and numeric height', () => {
     const wrapper = mount(NeumorphismAsciiArt, {
       props: { src: '/test.jpg', ariaLabel: '蒙娜丽莎字符画', height: 320 },

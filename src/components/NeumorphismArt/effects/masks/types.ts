@@ -28,6 +28,14 @@ export interface MaskGrid {
   offsetY: number
   /** 每格亮度 0~1（已做直方图拉伸） */
   lum: Float32Array
+  /**
+   * 每格原色（RGB，3 字节/格；未拉伸）。
+   *
+   * 只有要把**照片本身**画出来的蒙版用得上（`particles` 的"散开露照片"）。
+   * 其余蒙版按亮度上色，`undefined` 是正常情况——消费方必须容忍它缺席，
+   * 缺席时退化成按亮度画灰。
+   */
+  rgb?: Uint8Array
   /** 采样是否就绪 */
   ready: boolean
 }

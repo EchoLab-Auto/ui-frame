@@ -1,6 +1,6 @@
 import type { ArtEffect, ArtMaskName, ArtState } from './types'
 import { ART_MASKS, resolveMask, type MaskGrid } from './masks'
-import { fitGrid, loadImage, sampleLuminance } from './masks/shared'
+import { fitGrid, loadImage, samplePixels } from './masks/shared'
 
 /**
  * 图片蒙版渲染管线：图片 → 亮度栅格（contain 适配 + 直方图拉伸）→ 蒙版逐格绘制。
@@ -58,6 +58,7 @@ export const imageMaskEffect: ArtEffect = {
       offsetX: 0,
       offsetY: 0,
       lum: new Float32Array(0),
+      rgb: undefined,
       ready: false,
       maskName: mask.name,
       scratch: mask.create(),
@@ -78,9 +79,10 @@ export const imageMaskEffect: ArtEffect = {
     d.offsetX = (state.width - cols * d.cellW) / 2
     d.offsetY = (state.height - rows * d.cellH) / 2
 
-    const lum = sampleLuminance(img, cols, rows)
-    if (!lum) return
-    d.lum = lum
+    const sampled = samplePixels(img, cols, rows)
+    if (!sampled) return
+    d.lum = sampled.lum
+    d.rgb = sampled.rgb
     ensureBuilt(d.maskName, d)
     d.ready = true
   },

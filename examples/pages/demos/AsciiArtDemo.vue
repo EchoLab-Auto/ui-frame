@@ -6,10 +6,11 @@ import artImage from '../../assets/images.jpeg'
 /**
  * 图片蒙版（NeumorphismAsciiArt）：图片 → 点阵的调参面板。
  *
- * 蒙版只是「每格画什么」：字符画是字符梯度，波点是半调网点。
+ * 蒙版只是「每格画什么」：字符画是字符梯度，波点是半调网点，
+ * 粒子人像是一群会「锁住 / 解锁」的圆点。
  * 采样、适配、呼吸、指针全部共用一条管线，所以切换蒙版时只有图案变。
  */
-type AsciiMaskName = 'ascii' | 'dots'
+type AsciiMaskName = 'ascii' | 'dots' | 'particles'
 type AsciiSizeMode = 'auto' | 'fixed'
 type AsciiPaletteName = 'theme' | 'warm' | 'cool'
 
@@ -40,6 +41,7 @@ const asciiAriaLabel = ref('')
 const asciiMaskOptions: { label: string; value: AsciiMaskName }[] = [
   { label: '字符画', value: 'ascii' },
   { label: '波点', value: 'dots' },
+  { label: '粒子人像', value: 'particles' },
 ]
 const asciiSizeOptions: { label: string; value: AsciiSizeMode }[] = [
   { label: '自适应', value: 'auto' },
@@ -59,7 +61,8 @@ const snippet = computed(() => {
   // src 是必填项，其它属性只在偏离内置默认时才写出来
   const attrs: string[] = ['src="/images/poster.jpeg"']
   if (asciiMask.value !== 'ascii') attrs.push(`mask="${asciiMask.value}"`)
-  if (asciiMask.value === 'dots') {
+  // 点径与网格占用对波点和粒子都生效（粒子的散开半径按网格步长取倍数）
+  if (asciiMask.value !== 'ascii') {
     if (asciiDotMin.value !== 1) attrs.push(`:dot-min="${asciiDotMin.value.toFixed(1)}"`)
     if (asciiDotMax.value !== 8) attrs.push(`:dot-max="${asciiDotMax.value.toFixed(1)}"`)
     if (asciiOccupancy.value !== 0.92) attrs.push(`:occupancy="${asciiOccupancy.value.toFixed(2)}"`)
@@ -109,7 +112,7 @@ const snippet = computed(() => {
 
       <template #spec>
         mask=<b>{{ asciiMask }}</b> ·
-        <template v-if="asciiMask === 'dots'">
+        <template v-if="asciiMask !== 'ascii'">
           dot=<b>{{ asciiDotMin.toFixed(1) }}–{{ asciiDotMax.toFixed(1) }}px</b> · occupancy=<b>{{
             asciiOccupancy.toFixed(2)
           }}</b>
@@ -120,11 +123,16 @@ const snippet = computed(() => {
       </template>
 
       <template #hint>
-        {{
-          asciiSizeMode === 'auto'
-            ? '当前为自适应：高度按原图宽高比自动定高'
-            : `当前固定 ${asciiWidth}×${asciiHeight}px`
-        }}
+        <template v-if="asciiMask === 'particles' && !asciiReactive">
+          粒子人像的「悬停散开露照片」需要「指针交互」；现在关着，只显示静止的网点人像
+        </template>
+        <template v-else>
+          {{
+            asciiSizeMode === 'auto'
+              ? '当前为自适应：高度按原图宽高比自动定高'
+              : `当前固定 ${asciiWidth}×${asciiHeight}px`
+          }}
+        </template>
       </template>
 
       <template #config>
@@ -132,8 +140,8 @@ const snippet = computed(() => {
           <NeumorphismSegmented v-model="asciiMask" :options="asciiMaskOptions" :size="26" />
         </DemoField>
 
-        <!-- 波点专属：直径与网格占用；字符画下不显示（调了也不生效） -->
-        <template v-if="asciiMask === 'dots'">
+        <!-- 点阵专属：直径与网格占用；字符画下不显示（调了也不生效） -->
+        <template v-if="asciiMask !== 'ascii'">
           <DemoField
             label="点径 dotMin"
             :value="`${asciiDotMin.toFixed(1)}px`"

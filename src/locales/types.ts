@@ -30,6 +30,7 @@ export interface LocaleMessages {
   artLabel?: string
   asciiArtLabel?: string
   dotArtLabel?: string
+  particleArtLabel?: string
 
   /** GraphView */
   graphLabel?: string
