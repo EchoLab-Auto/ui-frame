@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { DemoPlayground, DemoField } from '../../demo'
+import {
+  ASCII_ART_RANGES,
+  checkAsciiArtParams,
+  describeIssue,
+  type AsciiArtParamName,
+} from '@/components/NeumorphismAsciiArt/params'
 import artImage from '../../assets/images.jpeg'
 
 /**
@@ -56,6 +62,70 @@ const asciiPaletteOptions: { label: string; value: AsciiPaletteName }[] = [
 /** 配置台的 96px 标签栏——参数名偏长（含 prop 名）时统一到这一档 */
 const labelWidth = '96px'
 
+// ---- 参数合理性试验（2026-12）------------------------------------------
+//
+// 滑块只能在合理区间内拖，所以"传错了会怎样"这件事在配置台上永远演示不到。
+// 这里给三个**可输入任意值**的框，把它们叠到正式参数上（留空 = 不覆盖），
+// 然后把 `checkAsciiArtParams` 的判定原样列出来：请求值 / 生效值 / 原因。
+//
+// 组件内部走的是**同一个**检查器，所以这里显示的就是它真正用到的值——
+// 不是另抄一份预估。
+type Maybe = number | undefined
+const probeDensity = ref('')
+const probeDotMax = ref('')
+const probeOccupancy = ref('')
+
+/** 空串 = 不覆盖；非数字按 NaN 传下去（检查器会把它当非法值报出来） */
+function parseProbe(raw: string): Maybe {
+  const t = raw.trim()
+  if (!t) return undefined
+  return Number(t)
+}
+
+/** 三个试验值合成一个"覆盖层" */
+const probe = computed(() => ({
+  density: parseProbe(probeDensity.value),
+  dotMax: parseProbe(probeDotMax.value),
+  occupancy: parseProbe(probeOccupancy.value),
+}))
+
+/** 实际会传给组件的参数（正式值 + 试验覆盖） */
+const requestedParams = computed(() => ({
+  density: probe.value.density ?? asciiDensity.value,
+  dotMin: asciiDotMin.value,
+  dotMax: probe.value.dotMax ?? asciiDotMax.value,
+  occupancy: probe.value.occupancy ?? asciiOccupancy.value,
+  speed: asciiSpeed.value,
+  radius: asciiRadius.value,
+}))
+
+/** 检查器的输出（与组件内部用的是同一份判定） */
+const paramReport = computed(() => checkAsciiArtParams(requestedParams.value))
+const paramIssues = computed(() => paramReport.value.issues)
+const effectiveParams = computed(() => paramReport.value.effective)
+
+/** 显示某参数的合理区间（`[0.2, 4]` 这样，连单位） */
+function rangeText(name: AsciiArtParamName): string {
+  const range = ASCII_ART_RANGES[name]
+  return `[${range.min}, ${range.max}]${range.unit ?? ''}`
+}
+
+/** 表格行：每个参数一行，标出"被改写过"的那些 */
+const paramRows = computed(() =>
+  (Object.keys(requestedParams.value) as (keyof typeof requestedParams.value)[]).map(name => {
+    const requested = requestedParams.value[name]
+    const effective = effectiveParams.value[name]
+    const issue = paramIssues.value.find(i => i.param === name)
+    return {
+      name,
+      requested: Number.isFinite(requested) ? requested : 'NaN',
+      effective,
+      status: issue ? (issue.level === 'error' ? '已夹取' : '可疑') : '正常',
+      level: issue?.level ?? 'ok',
+    }
+  })
+)
+
 // ---- 实时代码片段 ----
 const snippet = computed(() => {
   // src 是必填项，其它属性只在偏离内置默认时才写出来
@@ -64,10 +134,13 @@ const snippet = computed(() => {
   // 点径与网格占用对波点和粒子都生效（粒子的散开半径按网格步长取倍数）
   if (asciiMask.value !== 'ascii') {
     if (asciiDotMin.value !== 1) attrs.push(`:dot-min="${asciiDotMin.value.toFixed(1)}"`)
-    if (asciiDotMax.value !== 8) attrs.push(`:dot-max="${asciiDotMax.value.toFixed(1)}"`)
-    if (asciiOccupancy.value !== 0.92) attrs.push(`:occupancy="${asciiOccupancy.value.toFixed(2)}"`)
+    if (requestedParams.value.dotMax !== 8)
+      attrs.push(`:dot-max="${requestedParams.value.dotMax.toFixed(1)}"`)
+    if (requestedParams.value.occupancy !== 0.92)
+      attrs.push(`:occupancy="${requestedParams.value.occupancy.toFixed(2)}"`)
   }
-  if (asciiDensity.value !== 1) attrs.push(`:density="${asciiDensity.value.toFixed(1)}"`)
+  if (requestedParams.value.density !== 1)
+    attrs.push(`:density="${requestedParams.value.density.toFixed(1)}"`)
   if (asciiSpeed.value !== 1) attrs.push(`:speed="${asciiSpeed.value.toFixed(1)}"`)
   if (asciiReactive.value) attrs.push('reactive')
   if (asciiRadius.value !== 24) attrs.push(`:radius="${asciiRadius.value}"`)
@@ -97,9 +170,9 @@ const snippet = computed(() => {
           :src="artImage"
           :mask="asciiMask"
           :dot-min="asciiDotMin"
-          :dot-max="asciiDotMax"
-          :occupancy="asciiOccupancy"
-          :density="asciiDensity"
+          :dot-max="requestedParams.dotMax"
+          :occupancy="requestedParams.occupancy"
+          :density="requestedParams.density"
           :speed="asciiSpeed"
           :reactive="asciiReactive"
           :radius="asciiRadius"
@@ -113,13 +186,14 @@ const snippet = computed(() => {
       <template #spec>
         mask=<b>{{ asciiMask }}</b> ·
         <template v-if="asciiMask !== 'ascii'">
-          dot=<b>{{ asciiDotMin.toFixed(1) }}–{{ asciiDotMax.toFixed(1) }}px</b> · occupancy=<b>{{
-            asciiOccupancy.toFixed(2)
-          }}</b>
+          dot=<b>{{ asciiDotMin.toFixed(1) }}–{{ requestedParams.dotMax.toFixed(1) }}px</b> ·
+          occupancy=<b>{{ requestedParams.occupancy.toFixed(2) }}</b>
           ·
         </template>
-        density=<b>{{ asciiDensity.toFixed(1) }}</b> · speed=<b>{{ asciiSpeed.toFixed(1) }}</b> ·
-        reactive=<b>{{ asciiReactive ? 'on' : 'off' }}</b> · radius=<b>{{ asciiRadius }}px</b>
+        density=<b>{{ requestedParams.density.toFixed(1) }}</b> · speed=<b>{{
+          asciiSpeed.toFixed(1)
+        }}</b>
+        · reactive=<b>{{ asciiReactive ? 'on' : 'off' }}</b> · radius=<b>{{ asciiRadius }}px</b>
       </template>
 
       <template #hint>
@@ -223,6 +297,65 @@ const snippet = computed(() => {
         <DemoField label="ariaLabel（空=默认）" :label-width="labelWidth" grow>
           <NeumorphismInput v-model="asciiAriaLabel" :size="36" />
         </DemoField>
+
+        <!-- 参数合理性（2026-12）：滑块拖不到越界，所以这里给三个能随便打的框。
+             填了就把值叠到正式参数上，下面的表格显示"你传了什么 / 实际用了什么 /
+             为什么"——判定来自组件内部同一个检查器。 -->
+        <div class="demo-subhead">参数合理性试验（可填任意值，留空不覆盖）</div>
+        <DemoField
+          label="density"
+          :value="`区间 ${rangeText('density')}`"
+          :label-width="labelWidth"
+          grow
+        >
+          <NeumorphismInput v-model="probeDensity" :size="36" placeholder="如 -3 / 99 / abc" />
+        </DemoField>
+        <DemoField
+          label="dotMax"
+          :value="`区间 ${rangeText('dotMax')}`"
+          :label-width="labelWidth"
+          grow
+        >
+          <NeumorphismInput v-model="probeDotMax" :size="36" placeholder="如 0 / 999" />
+        </DemoField>
+        <DemoField
+          label="occupancy"
+          :value="`区间 ${rangeText('occupancy')}`"
+          :label-width="labelWidth"
+          grow
+        >
+          <NeumorphismInput v-model="probeOccupancy" :size="36" placeholder="如 -1 / 5" />
+        </DemoField>
+
+        <table class="demo-param-table">
+          <thead>
+            <tr>
+              <th>参数</th>
+              <th>请求值</th>
+              <th>生效值</th>
+              <th>判定</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in paramRows" :key="row.name" :class="`demo-param-row--${row.level}`">
+              <td>{{ row.name }}</td>
+              <td>{{ row.requested }}</td>
+              <td>{{ row.effective }}</td>
+              <td>{{ row.status }}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <ul v-if="paramIssues.length" class="demo-param-issues">
+          <li
+            v-for="(issue, i) in paramIssues"
+            :key="i"
+            :class="`demo-param-issue--${issue.level}`"
+          >
+            {{ describeIssue(issue) }}
+          </li>
+        </ul>
+        <p v-else class="demo-param-ok">全部参数在合理区间内。</p>
       </template>
     </DemoPlayground>
   </div>

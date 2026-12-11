@@ -759,3 +759,73 @@
     word-break: break-all;
   }
 }
+
+/* ── 参数合理性表（AsciiArtDemo 2026-12）─────────────────────────────
+   作用：把「请求值 / 生效值 / 判定」摊平给读者看。
+   为什么用表格而不是几行文字：三列之间是**同一件事的三个面向**，对齐了才能
+   一眼看出"哪个参数被我改坏了"；用句子写就得逐个读。 */
+.demo-subhead {
+  margin: var(--nm-spacing-md, 16px) 0 var(--nm-spacing-xs, 4px);
+  font-size: var(--nm-font-sm, 12px);
+  font-weight: 600;
+  color: var(--nm-text-secondary);
+}
+
+.demo-param-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: var(--nm-spacing-sm, 8px);
+  font-size: var(--nm-font-sm, 12px);
+
+  th,
+  td {
+    padding: 4px 8px;
+    text-align: left;
+    border-bottom: 1px solid var(--nm-border-subtle);
+  }
+
+  th {
+    font-weight: 600;
+    color: var(--nm-text-secondary);
+  }
+
+  td {
+    color: var(--nm-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* 被夹取 / 可疑的行整行染色的原因：不在只有"判定"那一列标出来 ——
+   参数名与两个数值都要一起被注意到，才知道是哪一行出了问题。 */
+.demo-param-row--error td {
+  color: var(--nm-color-error);
+}
+
+.demo-param-row--warn td {
+  color: var(--nm-color-warning);
+}
+
+.demo-param-issues {
+  margin: var(--nm-spacing-sm, 8px) 0 0;
+  padding-left: 18px;
+  font-size: var(--nm-font-sm, 12px);
+  line-height: 1.7;
+
+  li {
+    margin-bottom: 4px;
+  }
+}
+
+.demo-param-issue--error {
+  color: var(--nm-color-error);
+}
+
+.demo-param-issue--warn {
+  color: var(--nm-color-warning);
+}
+
+.demo-param-ok {
+  margin: var(--nm-spacing-sm, 8px) 0 0;
+  font-size: var(--nm-font-sm, 12px);
+  color: var(--nm-text-secondary);
+}

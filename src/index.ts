@@ -313,6 +313,25 @@ export type {
 export type { UseCandlestickChartReturn } from './composables/useCandlestickChart'
 export type { OhlcDataPoint } from './composables/useChart'
 
+// 参数合理性检查（2026-12）：与组件分开放。
+//
+// 为什么不进 `./components` 的 barrel：那个 barrel 的每一项都被
+// `check:registry` 要求同时出现在 import 块与 `NAME_TO_COMPONENT` 里（它们是
+// **组件**，要能被 `app.use()` 注册）。这几个是函数与常量，塞进去会让守卫
+// 报三条 "MISSING registration"——不是守卫错了，是它们不该在那张表里。
+export {
+  ASCII_ART_RANGES,
+  checkAsciiArtParams,
+  describeIssue,
+} from './components/NeumorphismAsciiArt/params'
+export type {
+  AsciiArtParamName,
+  AsciiArtParamInput,
+  AsciiArtParamIssue,
+  AsciiArtParamReport,
+  AsciiArtRange,
+} from './components/NeumorphismAsciiArt/params'
+
 // Locales
 export { useLocale, provideLocale, getLocaleMessages, LocaleKey } from './composables/useLocale'
 export type { LocaleMessages, Locale } from './locales'

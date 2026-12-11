@@ -8,6 +8,7 @@ import {
   DEFAULT_DOT_MIN,
   DEFAULT_OCCUPANCY,
 } from '@/components/NeumorphismArt/effects/masks'
+import { checkAsciiArtParams, type AsciiArtParamReport } from './params'
 
 /** 图片蒙版：把图片按亮度重绘成什么点阵 */
 export type AsciiArtMask = ArtMaskName
@@ -80,13 +81,69 @@ const DEFAULT_RADIUS_PX = 24
 /**
  * 圆角（px）。几何量用数字：档位只能近似表达设计稿上的值。
  *
- * 容错：非有限数退回默认；负值夹到 0（CSS 不接受负圆角）。
+ * 容错：非有限数退回默认。**区间检查统一交给 `checkAsciiArtParams`**——它要
+ * 连同其余五个参数一起出一份报告，两处各夹一次只会让"到底谁在改我的值"变成
+ * 新的谜团。
  */
-const radiusPx = computed(() => {
+const radiusRequested = computed(() => {
   const raw = props.radius ?? DEFAULT_RADIUS_PX
   const px = typeof raw === 'number' ? raw : LEGACY_RADIUS_PX[raw]
-  if (!Number.isFinite(px)) return DEFAULT_RADIUS_PX
-  return Math.max(0, px)
+  return Number.isFinite(px) ? px : DEFAULT_RADIUS_PX
+})
+/** 圆角像素值（已夹取） */
+const radiusPx = computed(() => effective.value.radius)
+
+/**
+ * 参数合理性检查（2026-12）。
+ *
+ * 夹取 + 交叉检查都在 `./params` 里（纯函数，面板与示例可以直接复用同一份
+ * 判定）。这里只做两件事：把**生效值**喂给绘制管线，并把问题讲清楚。
+ *
+ * 为什么换成生效值而不是继续传原值：下游 `dotGeometry()` 自己也夹，但它是按
+ * "绘制不炸"的粗界夹（`density` 允许到 8），而对外的合理区间更窄（到 4）。
+ * 两套界并存时，行为取决于"哪一层先夹"——最难解释的那类不一致。
+ */
+const paramReport = computed<AsciiArtParamReport>(() =>
+  checkAsciiArtParams({
+    density: props.density,
+    dotMin: props.dotMin,
+    dotMax: props.dotMax,
+    occupancy: props.occupancy,
+    speed: props.speed,
+    radius: radiusRequested.value,
+  })
+)
+/** 实际生效的参数（已夹到合理区间） */
+const effective = computed(() => paramReport.value.effective)
+/**
+ * 参数问题清单（只读投影，供面板/示例显示；组件自身不渲染它）。
+ *
+ * 为什么暴露出去而不是只在控制台 warn：这类问题的症状是"卡"和"糊"，而这两种
+ * 症状都会先被归因到组件本身。能看到"我传了 0、实际用了 0.2、原因是什么"，
+ * 排查成本从半天降到一眼。
+ */
+const paramIssues = computed(() => paramReport.value.issues)
+
+/**
+ * 每个**不同**的问题只 warn 一次。不去重的话，滑块拖动时每帧一条，控制台会
+ * 被淹掉——而被淹掉的控制台等于没有控制台。
+ */
+const warnedIssues = new Set<string>()
+watchEffect(() => {
+  for (const issue of paramIssues.value) {
+    const key = `${issue.param}:${issue.level}:${issue.requested}`
+    if (warnedIssues.has(key)) continue
+    warnedIssues.add(key)
+    console.warn(`[NeumorphismAsciiArt] ${issue.message}`)
+  }
+})
+
+/** 对外暴露检查结果（父组件经模板 ref 读取）。 */
+defineExpose({
+  /** 生效参数（已夹取） */
+  effectiveParams: effective,
+  /** 参数问题清单（空数组 = 全部合理） */
+  paramIssues,
 })
 
 /** 图片自然宽高比（w/h）；height 留空时用于容器自适应 */
@@ -115,14 +172,15 @@ useArtRenderer({
   effect: computed(() => 'ascii'),
   reactive: computed(() => props.reactive),
   speed: computed(() => props.speed),
-  density: computed(() => props.density),
+  // 传**生效值**（见 paramReport 的注释）。
+  density: computed(() => effective.value.density),
   palette: computed(() => props.palette),
   seed: computed(() => undefined),
   src: computed(() => props.src),
   mask: computed(() => props.mask),
-  dotMin: computed(() => props.dotMin),
-  dotMax: computed(() => props.dotMax),
-  occupancy: computed(() => props.occupancy),
+  dotMin: computed(() => effective.value.dotMin),
+  dotMax: computed(() => effective.value.dotMax),
+  occupancy: computed(() => effective.value.occupancy),
   // 呼吸流光为低频缓动：30fps 上限于观感无差别，空闲常驻开销减半
   // （指针交互中不节流；滚动期间降到 20fps 继续走，视口外才完全停摆）
   idleFps: 30,

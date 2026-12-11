@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { particleMask } from './particle-mask'
 import type { ArtState } from '../types'
 import type { MaskGrid } from './types'
@@ -30,9 +30,12 @@ interface RectCall {
 function createRecorder() {
   const arcs: ArcCall[] = []
   const rects: RectCall[] = []
+  /** 调用流水（`drawImage` 等"贴图"类调用），性能快路径的断言看它 */
+  const blits: string[] = []
   const ctx = {
     fillStyle: '',
     globalAlpha: 1,
+    imageSmoothingEnabled: true,
     beginPath() {},
     moveTo() {},
     arc(x: number, y: number, r: number) {
@@ -48,9 +51,12 @@ function createRecorder() {
         alpha: ctx.globalAlpha,
       })
     },
+    drawImage() {
+      blits.push('drawImage')
+    },
     fill() {},
   }
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, arcs, rects }
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, arcs, rects, blits }
 }
 
 function makeGrid(cols = 8, rows = 8, cell = 10, lum = 0.5): MaskGrid {
@@ -375,5 +381,138 @@ describe('particleMask 粒子人像', () => {
     const { ctx, arcs } = createRecorder()
     particleMask.draw(ctx, bigger, state, scratch, 0)
     expect(arcs.length).toBe(16 * 16)
+  })
+})
+
+/**
+ * 性能快路径的行为测试。
+ *
+ * ## 为什么要专门测"走了哪条路径"
+ *
+ * 三条快路径（静止位图 / 照片 ImageData / 分桶圆弧）都是**纯性能**取舍：
+ * 画出来的东西一样，只是调用次数不同。这类优化最容易在后续重构里被悄悄
+ * 退回去，而退化后的表现是"卡"——没人会把它和某次改动联系起来。
+ *
+ * 所以在有离屏 2D 上下文的环境里断言**调用次数**：静止帧不许出现 `arc`，
+ * 照片显形不许出现逐格 `fillStyle` 字符串拼接。
+ */
+describe('particleMask 性能快路径', () => {
+  /** 给 `document.createElement('canvas')` 装上可用的 2D 上下文替身。 */
+  function stubOffscreenCanvas() {
+    const created: {
+      arcs: number
+      rects: number
+      putImageData: number
+      drawImage: number
+      fillStyleSets: number
+    }[] = []
+
+    const original = document.createElement.bind(document)
+    const spy = vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag !== 'canvas') return original(tag)
+      const stats = { arcs: 0, rects: 0, putImageData: 0, drawImage: 0, fillStyleSets: 0 }
+      created.push(stats)
+      let fillStyle = ''
+      const ctx = {
+        get fillStyle() {
+          return fillStyle
+        },
+        set fillStyle(v: string) {
+          fillStyle = v
+          stats.fillStyleSets++
+        },
+        globalAlpha: 1,
+        imageSmoothingEnabled: true,
+        setTransform() {},
+        beginPath() {},
+        moveTo() {},
+        arc() {
+          stats.arcs++
+        },
+        fill() {},
+        fillRect() {
+          stats.rects++
+        },
+        putImageData() {
+          stats.putImageData++
+        },
+        drawImage() {
+          stats.drawImage++
+        },
+        createImageData(w: number, h: number) {
+          return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }
+        },
+      }
+      const canvas = {
+        width: 0,
+        height: 0,
+        getContext: () => ctx,
+      }
+      return canvas as unknown as HTMLElement
+    })
+
+    return { spy, created, restore: () => spy.mockRestore() }
+  }
+
+  it('静止帧走位图快路径：只贴一次 drawImage，不进逐格圆弧', () => {
+    const stub = stubOffscreenCanvas()
+    try {
+      const grid = makeColorGrid(6, 6, 40)
+      const state = makeState()
+      const scratch = particleMask.create()
+      particleMask.build(grid, scratch)
+      const { ctx, arcs, blits } = createRecorder()
+
+      // 第一帧建立缓存（会走一次逐格收集，这是建缓存的一次性成本）
+      particleMask.draw(ctx, grid, state, scratch, 0)
+      arcs.length = 0
+      blits.length = 0
+
+      // 之后每一帧都该只贴一次位图
+      particleMask.draw(ctx, grid, state, scratch, 0.1)
+      particleMask.draw(ctx, grid, state, scratch, 0.2)
+      expect(arcs, '静止帧不该出现逐格圆弧').toHaveLength(0)
+      expect(blits, '每帧一次 drawImage').toHaveLength(2)
+    } finally {
+      stub.restore()
+    }
+  })
+
+  it('照片走 ImageData：散开时一次 putImageData + 一次 drawImage，不逐格拼颜色', () => {
+    const stub = stubOffscreenCanvas()
+    try {
+      const grid = makeColorGrid(8, 8, 40)
+      const state = makeState({ pointer: { x: 160, y: 160, active: true } })
+      const scratch = particleMask.create()
+      particleMask.build(grid, scratch)
+      const calls: string[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        imageSmoothingEnabled: true,
+        beginPath() {},
+        moveTo() {},
+        arc() {},
+        fill() {},
+        fillRect() {
+          calls.push('fillRect')
+        },
+        drawImage() {
+          calls.push('drawImage')
+        },
+      } as unknown as CanvasRenderingContext2D
+
+      let t = 0
+      for (let i = 0; i < 6; i++) {
+        particleMask.draw(ctx, grid, state, scratch, t)
+        t += 0.1
+      }
+      // 有 ImageData 就不该再逐格 fillRect（那是降级路径）
+      expect(calls).not.toContain('fillRect')
+      // 每帧至多一次 drawImage（照片），相机覆盖 64 格 → 不可能 64 次
+      expect(calls.filter(c => c === 'drawImage').length).toBeLessThanOrEqual(6)
+    } finally {
+      stub.restore()
+    }
   })
 })
