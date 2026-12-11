@@ -44,6 +44,7 @@ import CanvasDemo from './CanvasDemo.vue'
 import LogoDemo from './LogoDemo.vue'
 import ArtDemo from './ArtDemo.vue'
 import AsciiArtDemo from './AsciiArtDemo.vue'
+import DecryptDemo from './DecryptDemo.vue'
 import PixelFontDemo from './PixelFontDemo.vue'
 import GraphDemo from './GraphDemo.vue'
 import IconDemo from './IconDemo.vue'
@@ -471,6 +472,14 @@ export const demoCategories: DemoCategory[] = [
         badge: '图片 → 点阵 · 字符画 / 波点两种蒙版 · 实时调参',
         full: true,
         component: AsciiArtDemo,
+      },
+      {
+        id: 'decrypt-text',
+        nav: '文字解析 Decrypt',
+        title: 'NeumorphismDecryptText 文字解析落地',
+        badge: '实心亮块 → 逐字解析 → 真字符 · 错峰可调 · 一段 3 秒动效的逆向还原',
+        full: true,
+        component: DecryptDemo,
       },
       {
         id: 'pixel-font',

@@ -169,6 +169,9 @@ export type { NeumorphismAsciiArtProps, AsciiArtMask, AsciiArtRadius } from './N
 export { default as NeumorphismPixelFont } from './NeumorphismPixelFont'
 export type { NeumorphismPixelFontProps, PixelFontAlign } from './NeumorphismPixelFont'
 
+export { default as NeumorphismDecryptText } from './NeumorphismDecryptText'
+export type { NeumorphismDecryptTextProps } from './NeumorphismDecryptText'
+
 export { default as NeumorphismGraphView } from './NeumorphismGraphView'
 export type {
   NeumorphismGraphViewProps,
