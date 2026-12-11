@@ -184,6 +184,16 @@ npm run example
 
 访问 `http://localhost:5173/` 查看所有组件的交互展示。
 
+## 开发工具
+
+新拟态三维渲染器交互台（真值渲染 / CSS 剪影 / 误差图逐像素对照）：
+
+```bash
+npm run tools:neumorph3d
+```
+
+打开 `http://127.0.0.1:5199`。说明见 [tools/neumorph3d/README.md](tools/neumorph3d/README.md)。
+
 ## 浏览器支持
 
 - Chrome 88+

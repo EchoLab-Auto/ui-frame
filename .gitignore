@@ -5,6 +5,8 @@ node_modules/
 # 构建输出
 dist/
 dist-example/
+# 交互工具（tools/neumorph3d）的产物：它是开发期工具，产物不入库
+tools/neumorph3d/dist/
 dist-ssr/
 *.local
 

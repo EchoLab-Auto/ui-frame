@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>新拟态三维渲染器 · 交互台</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./ui.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <strong>新拟态三维渲染器</strong>
+        <span class="muted">真值渲染 · CSS 剪影 · 逐像素对照</span>
+      </div>
+      <div class="actions">
+        <label class="chk" title="把真值与 CSS 的亮度差画成热图：越红差越大">
+          <input type="checkbox" id="show-diff" checked />
+          误差图
+        </label>
+        <label class="chk" title="精细档会开 2× 超采样，单帧约数秒">
+          质量
+          <select id="quality">
+            <option value="draft">草稿</option>
+            <option value="normal" selected>标准</option>
+            <option value="fine">精细</option>
+          </select>
+        </label>
+        <button id="btn-reset" type="button">重置</button>
+        <button id="btn-copy" type="button">复制参数</button>
+        <button id="btn-save" type="button">导出 PNG</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- ── 参数面板 ────────────────────────────────────────────── -->
+      <aside class="panel" id="panel">
+        <fieldset>
+          <legend>几何</legend>
+          <label class="row">
+            <span>截面</span>
+            <select id="profile">
+              <option value="arc">arc · 标准 90° 圆弧</option>
+              <option value="clothoid">clothoid · 连续曲率（推荐）</option>
+              <option value="speed">speed · 五次曲线（有拐点）</option>
+              <option value="fillet">fillet · 顶部倒圆（反面例子）</option>
+              <option value="gel">gel · 整体隆起（无平顶）</option>
+            </select>
+          </label>
+          <label class="row">
+            <span>凸起高度 h</span>
+            <input type="range" id="height" min="4" max="24" step="1" value="12" />
+            <output id="height-out">12</output>
+          </label>
+          <label class="row">
+            <span>过渡跨度 r</span>
+            <input type="range" id="edge" min="2" max="30" step="1" value="6" />
+            <output id="edge-out">6</output>
+          </label>
+          <label class="row">
+            <span>卡片圆角</span>
+            <input type="range" id="radius" min="0" max="48" step="1" value="20" />
+            <output id="radius-out">20</output>
+          </label>
+          <p class="hint" id="geom-hint"></p>
+        </fieldset>
+
+        <fieldset>
+          <legend>光照质量</legend>
+          <div class="seg" role="group" aria-label="光照档位">
+            <button type="button" data-grade="hard">硬（现状）</button>
+            <button type="button" data-grade="soft" class="on">柔</button>
+          </div>
+          <label class="row">
+            <span>主光占比</span>
+            <input type="range" id="kf" min="0" max="0.9" step="0.01" value="0.35" />
+            <output id="kf-out">0.35</output>
+          </label>
+          <label class="row">
+            <span>环境光侧面</span>
+            <input type="range" id="as" min="0" max="1" step="0.01" value="0.9" />
+            <output id="as-out">0.90</output>
+          </label>
+          <label class="row">
+            <span>遮蔽强度</span>
+            <input type="range" id="ao" min="0" max="1" step="0.05" value="0.35" />
+            <output id="ao-out">0.35</output>
+          </label>
+          <p class="hint">
+            三个旋钮一起降才是「光变柔」：只降主光会整体变暗，只削高光会丢掉立体感。
+          </p>
+        </fieldset>
+
+        <fieldset>
+          <legend>光源</legend>
+          <label class="row">
+            <span>方位角</span>
+            <input type="range" id="az" min="0" max="360" step="5" value="225" />
+            <output id="az-out">225°</output>
+          </label>
+          <div class="seg small">
+            <button type="button" data-az="225">左上 225°</button>
+            <button type="button" data-az="135">右下 135°</button>
+            <button type="button" data-az="270">正上 270°</button>
+          </div>
+          <label class="row">
+            <span>仰角</span>
+            <input type="range" id="el" min="5" max="85" step="1" value="38" />
+            <output id="el-out">38°</output>
+          </label>
+          <label class="row">
+            <span>面光源尺寸</span>
+            <input type="range" id="size" min="100" max="900" step="20" value="300" />
+            <output id="size-out">300</output>
+          </label>
+          <label class="row">
+            <span>光源距离</span>
+            <input type="range" id="dist" min="300" max="1200" step="20" value="620" />
+            <output id="dist-out">620</output>
+          </label>
+          <p class="hint">尺寸决定高光弥散与半影软硬；距离与尺寸共同决定角半径。</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>材质</legend>
+          <label class="row">
+            <span>卡片反照率</span>
+            <input type="color" id="albedo" value="#1c1c1c" />
+            <output id="albedo-out" class="mono">#1c1c1c</output>
+          </label>
+          <label class="row">
+            <span>背板</span>
+            <input type="color" id="backdrop" value="#1c1c1c" />
+            <output id="backdrop-out" class="mono">#1c1c1c</output>
+          </label>
+          <label class="row">
+            <span>高光强度</span>
+            <input type="range" id="spec" min="0" max="0.2" step="0.005" value="0.045" />
+            <output id="spec-out">0.045</output>
+          </label>
+          <label class="row">
+            <span>高光锐度</span>
+            <input type="range" id="shin" min="2" max="64" step="1" value="28" />
+            <output id="shin-out">28</output>
+          </label>
+          <p class="hint">锐度取窄（≈24 以上）才有「软胶」感：平面几乎不反射，只有斜面亮起来。</p>
+        </fieldset>
+      </aside>
+
+      <!-- ── 舞台 ────────────────────────────────────────────────── -->
+      <section class="stage">
+        <div class="canvases">
+          <figure>
+            <figcaption>三维真值</figcaption>
+            <canvas id="canvas-truth"></canvas>
+          </figure>
+          <figure>
+            <figcaption>CSS 剪影</figcaption>
+            <canvas id="canvas-css"></canvas>
+          </figure>
+          <figure id="fig-diff">
+            <figcaption>误差图（红 = 差得多）</figcaption>
+            <canvas id="canvas-diff"></canvas>
+          </figure>
+        </div>
+
+        <div class="status" id="status">初始化…</div>
+
+        <table class="metrics" id="metrics">
+          <thead>
+            <tr>
+              <th>量</th>
+              <th>真值</th>
+              <th>CSS</th>
+              <th>含义</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <!-- ── 图表 ────────────────────────────────────────────────── -->
+      <section class="charts">
+        <figure>
+          <figcaption>
+            截面 z(d)
+            <span class="muted">横轴 = 向内距离，纵轴 = 高度（px）</span>
+          </figcaption>
+          <svg id="chart-section" viewBox="0 0 320 200" preserveAspectRatio="none"></svg>
+        </figure>
+        <figure>
+          <figcaption>
+            曲率 κ(d)
+            <span class="muted">两端是否连续，决定「顺不顺」</span>
+          </figcaption>
+          <svg id="chart-curve" viewBox="0 0 320 200" preserveAspectRatio="none"></svg>
+        </figure>
+        <figure>
+          <figcaption>
+            亮度剖面
+            <span class="muted">沿左边缘中点；负 = 卡片内部</span>
+          </figcaption>
+          <svg id="chart-lum" viewBox="0 0 320 200" preserveAspectRatio="none"></svg>
+        </figure>
+      </section>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

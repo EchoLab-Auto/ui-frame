@@ -1,0 +1,407 @@
+/* 交互台的样式。
+   刻意不用库的 token：这是开发工具，走中性暗色即可 ——
+   一旦借用 `--nm-*`，用户改主题就会把这个工具的辨识度一起改掉，
+   而它展示的恰恰是"主题色值如何影响观感"。 */
+
+:root {
+  --bg: #0e1012;
+  --surface: #161a1d;
+  --surface-2: #1c2126;
+  --border: #262c31;
+  --text: #d7dbde;
+  --muted: #8a9299;
+  --dim: #646d75;
+  --truth: #7bb85f;
+  --css: #e0614f;
+  --accent: #4c9be8;
+  --warn: #c9a227;
+  --radius: 7px;
+  --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    12.5px/1.5 system-ui,
+    -apple-system,
+    'Noto Sans CJK SC',
+    'WenQuanYi Zen Hei',
+    sans-serif;
+}
+
+/* ── 顶栏 ───────────────────────────────────────────────────────────── */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand strong {
+  font-size: 13.5px;
+  letter-spacing: 0.2px;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+button,
+select {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 9px;
+  cursor: pointer;
+}
+
+button:hover,
+select:hover {
+  border-color: #374048;
+  background: #222930;
+}
+
+button:active {
+  transform: translateY(0.5px);
+}
+
+.seg {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 6px;
+}
+
+.seg button {
+  flex: 1;
+  font-size: 11.5px;
+  padding: 4px 6px;
+}
+
+.seg button.on {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
+  color: #cfe4f7;
+}
+
+.seg.small button {
+  font-size: 11px;
+  padding: 3px 5px;
+}
+
+.chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chk select {
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+/* ── 布局 ───────────────────────────────────────────────────────────── */
+
+.layout {
+  display: grid;
+  grid-template-columns: 296px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: 12px;
+  padding: 12px 16px 20px;
+  align-items: start;
+}
+
+.panel {
+  grid-row: 1 / span 2;
+  position: sticky;
+  top: 56px;
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.stage {
+  min-width: 0;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+/* ── 参数面板 ───────────────────────────────────────────────────────── */
+
+fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  margin: 0 0 10px;
+  padding: 8px 10px 10px;
+}
+
+legend {
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.3px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 46px;
+  align-items: center;
+  gap: 8px;
+  margin: 5px 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.row > span {
+  white-space: nowrap;
+}
+
+.row select {
+  grid-column: 2 / span 2;
+  width: 100%;
+  font-size: 11.5px;
+}
+
+.row output {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.row output.mono {
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+input[type='range'] {
+  width: 100%;
+  height: 16px;
+  accent-color: var(--accent);
+  background: transparent;
+}
+
+input[type='color'] {
+  width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.hint {
+  margin: 7px 0 0;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: var(--dim);
+}
+
+/* ── 画布 ───────────────────────────────────────────────────────────── */
+
+.canvases {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.canvases figure,
+.charts figure {
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 7px;
+  min-width: 0;
+}
+
+.canvases figcaption,
+.charts figcaption {
+  font-size: 11px;
+  font-weight: 600;
+  color: #b9c0c6;
+  margin-bottom: 6px;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.canvases figcaption::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--truth);
+  flex: 0 0 auto;
+}
+
+.canvases figure:nth-child(2) figcaption::before {
+  background: var(--css);
+}
+
+.canvases figure:nth-child(3) figcaption::before {
+  background: var(--warn);
+}
+
+.canvases canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+  background: #0a0b0c;
+}
+
+.status {
+  margin: 8px 2px 6px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--dim);
+  min-height: 15px;
+}
+
+/* ── 指标表 ─────────────────────────────────────────────────────────── */
+
+.metrics {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.metrics th,
+.metrics td {
+  padding: 5px 9px;
+  border-bottom: 1px solid #1f2429;
+  text-align: right;
+  vertical-align: baseline;
+}
+
+.metrics th:first-child,
+.metrics td.name {
+  text-align: left;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.metrics th:last-child,
+.metrics td.note {
+  text-align: left;
+  color: var(--dim);
+  font-size: 10.5px;
+}
+
+.metrics thead th {
+  color: var(--dim);
+  font-weight: 600;
+  font-size: 10.5px;
+  background: var(--surface-2);
+}
+
+.metrics td.truth {
+  color: var(--truth);
+  font-variant-numeric: tabular-nums;
+}
+
+.metrics td.css {
+  color: var(--css);
+  font-variant-numeric: tabular-nums;
+}
+
+.metrics tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* ── 图表 ───────────────────────────────────────────────────────────── */
+
+.charts svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.charts .muted {
+  font-weight: 400;
+  font-size: 10px;
+}
+
+/* ── 窄屏：面板收到下方，画布两列 ──────────────────────────────────── */
+
+@media (max-width: 1080px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panel {
+    grid-row: auto;
+    position: static;
+    max-height: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .panel fieldset {
+    margin: 0;
+  }
+
+  .canvases {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .panel,
+  .canvases {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

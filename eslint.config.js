@@ -74,7 +74,15 @@ export default defineConfigWithVueTs(
     },
   },
   {
-    ignores: ['dist/**', 'dist-example/**', 'node_modules/**', '.changeset/**', 'coverage/**'],
+    ignores: [
+      'dist/**',
+      'dist-example/**',
+      'node_modules/**',
+      '.changeset/**',
+      'coverage/**',
+      // 交互工具的构建产物：`eslint .` 会扫到它们（压缩后的 JS 全是"表达式无副作用"）
+      'tools/*/dist/**',
+    ],
   },
   prettier
 )
