@@ -11,8 +11,12 @@
  *      属性须 ∈ {12,14,16,18,20,24,32}；`stroke-width` ∈ {0.5,1,1.5,2,2.5,3}；
  *   3. 组件模板里不得用 emoji / 符号字符充当图标（内容表达除外）。
  *
- * 豁免：`src/composites/doc/**`（文档树自带一套 16 viewBox 图标，历史遗留，
- * 待迁移到注册表）；`*.test.ts` / `*.stories.ts`。
+ * 豁免：`*.test.ts` / `*.stories.ts`（夹具与断言里写内联几何是合理的）。
+ *
+ * 注意这里**没有** `src/composites/doc/**`：那条豁免曾经写在注释里，但代码从
+ * 未实现（`SKIP_DIRS` 只有 `src/locales`），而且早就没有需要豁免的东西了——
+ * `DocTreeIcon.vue` 2026-10 起就不持有 path（改成"文档域语义 → 注册表语义"的
+ * 映射表）。过期注释比没有注释更贵：它让下一个读它的人以为那里有存量要迁。
  *
  * 用法：node scripts/check-icons.mjs   （退出码 1 = 有违例）
  */
@@ -73,6 +77,38 @@ if (pathLiterals.length === 0) {
 for (const d of pathLiterals) {
   if (!/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\-\s]+$/.test(d)) {
     findings.push(`${rel(registryPath)}  path 含非 SVG 语法字符：${d.slice(0, 40)}`)
+  }
+}
+
+// ── 规则 1b：同一组几何不许挂在两个语义名下 ────────────────────────
+//
+// 为什么需要它：加语义时最容易犯的不是语法错，而是**没发现已经有了**。实测
+// `cube` 是照着"实例/容器"新加的，而 `install` 早就是同一个立方体的逐字拷贝
+// ——三条 path 完全一致。这种重复不会报错、不会显示异常，只是让注册表里多出
+// 一个可选的等价物，谁选了哪个都"对"，于是同一个图标在不同页面叫不同名字。
+//
+// 判据：把每条语义的 d 序列拼成签名，签名相同即重复。`part` 不影响签名
+// （它只决定渲染时的属性，不决定几何）。
+// 解析：按"顶格缩进两格的语义名"切块，而不是靠配对的 `},` ——
+// 单行条目（`close: { paths: ['…', '…'] },`）与多行条目要一起覆盖。
+const semanticSigs = new Map()
+const blocks = [...registry.matchAll(/^ {2}'?([a-z][a-z0-9-]*)'?:\s*\{/gm)]
+for (let i = 0; i < blocks.length; i++) {
+  const name = blocks[i][1]
+  const from = blocks[i].index
+  const to = i + 1 < blocks.length ? blocks[i + 1].index : registry.length
+  const body = registry.slice(from, to)
+  const ds = [...body.matchAll(/'(M[^']+)'/g)].map(x => x[1])
+  if (ds.length === 0) continue
+  const sig = ds.join('|')
+  const seen = semanticSigs.get(sig)
+  if (seen) {
+    findings.push(
+      `${rel(registryPath)}  「${name}」与「${seen}」的几何完全相同——` +
+        `同一张图不该有两个语义名，留一个（或让它们真的不同）`,
+    )
+  } else {
+    semanticSigs.set(sig, name)
   }
 }
 

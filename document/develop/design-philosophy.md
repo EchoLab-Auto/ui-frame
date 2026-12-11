@@ -165,7 +165,7 @@ group: 开发
 > 组件内的 `<svg width>` 不落在档外。两者不冲突：§7 管的是"主几何量可以是任意 px"，
 > 图标管的是"这个量只许取七个已批准值"。
 
-图标几何集中在 `src/icons/registry.ts`（79 个语义名，24 基准 viewBox），由
+图标几何集中在 `src/icons/registry.ts`（92 个语义名，24 基准 viewBox），由
 `NeumorphismIcon` 渲染——**组件与业务代码都不得再各自内联 `<path>`**：
 
 ```vue
@@ -183,13 +183,55 @@ group: 开发
 - 尺寸取 `size`（七档或数字，数字须落在枚举值上）；线宽按档自动（≤12 → 2.5、≥24 → 1.5、其余 2），可用 `strokeWidth` 显式覆盖
 - 语义色调取 `tone`（`inherit` / `accent` / `muted` / `success` / `warning` / `error` / `info`），值全部来自主题令牌；`accent` 用 `--nm-accent-text`（可读强调色）而不是亮 lime 填充色。产品专属语义（如「推理中」「子代理」）留在产品侧：`inherit` 档 + `style="color: …"` 传自己的令牌
 - 动效只提供 `spin` / `pulse` 两个布尔开关（产品级专属动画留在产品侧，不进库）
+- **需要"只动其中一条路径"时用 `part`**（见下），不要为此在消费方再画一份 SVG
+
+### 具名子元素：`part` / `data-part`
+
+有些图标的动画要落在**某一条路径**上，而不是整张图：光标闪烁（终端）、折角翻开（文件）、
+左右尖括号对收（代码）、对勾描画（清单）、按键逐格亮（计算器）、连线依次画（网络）。
+
+这类需求原先只能靠"消费方自己再画一份 SVG"来实现——几何于是分裂成两份，一份进注册表
+给静止态、一份留在消费方给动画用，两边迟早会不一致。现在给路径起个名字即可：
+
+```ts
+// registry.ts
+export type IconPath =
+  | string // 绝大多数：直接给 d
+  | { d: string; part?: string } // 需要单独定位的：给个名字
+
+export const ICON_REGISTRY = {
+  terminal: {
+    paths: ['M4 17L10 11L4 5', { d: 'M12 19h8', part: 'cursor' }],
+  },
+  // …
+}
+```
+
+`NeumorphismIcon` 把 `part` 渲染成 `data-part="cursor"`，消费方用属性选择器定位：
+
+```css
+/* 产品侧（Panel 的 ToolIcon.vue）——动画归消费方，几何仍在注册表 */
+.tool-icon--anim-bash :deep([data-part='cursor']) {
+  animation: blink 0.9s steps(2, start) infinite;
+}
+```
+
+三条约定：
+
+- **`part` 名在本图标内唯一即可**，不含语义（`cursor` / `check` / `q1`），不必带图标名前缀；
+- **动画归消费方**：库不认识"bash 在跑的时候光标要闪"，只提供句柄；`spin` / `pulse`
+  这两个通用开关仍然够用就别用 `part`；
+- **`part` 是跨仓契约**：消费方的 CSS 硬依赖这个名字，改名要让对方一起改。加/改 `part`
+  时同步更新使用方，并在对方仓留一条会红的断言（Panel 那边是
+  `ToolIcon.test.ts`，把 CSS 里每个 `[data-part='x']` 拿去注册表核对）。
 - 图标只承载一个概念；不承载唯一信息（可点击图标必配 `aria-label` / `label`）
 - emoji 与字符不得充当控件图标（内容表达除外）
 - 图标容器不得用百分比定尺寸（会随容器缩放而脱离枚举档）
 - 防回归：`npm run check:icons` 校验注册表合法性 + 组件内 SVG 尺寸/线宽档位/百分比尺寸/emoji 图标；`check:styles` 继续校验间距与字号字面量
 
-> 历史遗留：`src/composites/doc/**` 的文档树仍自带一套 16 viewBox 图标（`DocTreeIcon`），
-> 已列入迁移计划（本脚本对它豁免）。新增/修改的组件请一律走注册表。
+> 历史遗留已清零：`src/composites/doc/DocTreeIcon.vue` 曾在 2026-10 前自持一套 9 条 path 的
+> `ICON_PATHS`，现已改为「文档域语义 → 注册表语义」的映射表，组件本身 0 条 path。库内不再有
+> 第二套图标体系。
 
 ---
 
