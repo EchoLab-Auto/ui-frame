@@ -143,13 +143,13 @@ export const demoCategories: DemoCategory[] = [
   },
   {
     title: '图标',
-    desc: '79 个语义图标取自图标注册表，尺寸七档、线宽六档、语义色调七档，可叠加 spin / pulse 动效。',
+    desc: '92 个语义图标取自图标注册表，尺寸七档、线宽六档、语义色调七档，可叠加 spin / pulse 动效。',
     items: [
       {
         id: 'icon',
         nav: '图标 Icon',
         title: 'NeumorphismIcon 图标',
-        badge: '79 语义 · 七档尺寸 · 六档线宽 · 语义色调 · spin/pulse',
+        badge: '92 语义 · 七档尺寸 · 六档线宽 · 语义色调 · spin/pulse',
         full: true,
         component: IconDemo,
       },

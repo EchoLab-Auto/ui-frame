@@ -58,11 +58,13 @@ Headless 逻辑（无 UI）
 
 完整的文档浏览体验：侧边栏文档树（可搜索、可折叠）、Markdown 正文渲染、文档内链接跳转、亮/暗主题切换。
 
-| Props         | 类型         | 默认值 | 说明                 |
-| ------------- | ------------ | ------ | -------------------- |
-| `root`        | `ProDocNode` | —      | 文档树根节点（必需） |
-| `initialPath` | `string`     | —      | 初始选中的文档路径   |
-| `className`   | `string`     | `''`   | 自定义样式类名       |
+| Props             | 类型                    | 默认值 | 说明                                                             |
+| ----------------- | ----------------------- | ------ | ---------------------------------------------------------------- |
+| `root`            | `ProDocNode`            | —      | 文档树根节点（必需）                                             |
+| `initialPath`     | `string`                | —      | 初始选中的文档路径                                               |
+| `className`       | `string`                | `''`   | 自定义样式类名                                                   |
+| `scrollContainer` | `HTMLElement \| string` | —      | 正文滚动容器。宿主自管滚动时必须传，否则目录高亮跟不上（见下文） |
+| `tocMaxHeight`    | `string`                | `''`   | 目录侧栏高度上限。缺省跟随最近的尺寸容器                         |
 
 | Events    | 参数           | 说明                                 |
 | --------- | -------------- | ------------------------------------ |
@@ -114,13 +116,15 @@ const root = buildDocTree({
 
 Markdown 正文的渲染核心，DocViewer / DocEditor / MarkdownEditor 的预览区都复用它，也可单独使用（如渲染 Agent 回复）。
 
-| Props             | 类型                    | 默认值  | 说明                                                      |
-| ----------------- | ----------------------- | ------- | --------------------------------------------------------- |
-| `content`         | `string`                | —       | Markdown 内容（必需）                                     |
-| `className`       | `string`                | `''`    | 自定义样式类名                                            |
-| `showToc`         | `boolean`               | `true`  | 是否显示右侧目录（TOC）                                   |
-| `scrollContainer` | `HTMLElement \| string` | —       | 滚动容器；不传则自动向上查找 `.nm-layout__content`        |
-| `flowEditable`    | `boolean`               | `false` | prodoc-flow 画布节点可拖拽编辑（松手触发 `flowNodeMove`） |
+| Props             | 类型                       | 默认值  | 说明                                                      |
+| ----------------- | -------------------------- | ------- | --------------------------------------------------------- |
+| `content`         | `string`                   | —       | Markdown 内容（必需）                                     |
+| `className`       | `string`                   | `''`    | 自定义样式类名                                            |
+| `showToc`         | `boolean`                  | `true`  | 是否显示右侧目录（TOC）                                   |
+| `scrollContainer` | `HTMLElement \| string`    | —       | 滚动容器；不传则自动解析（见下文「滚动容器怎么找」）      |
+| `flowEditable`    | `boolean`                  | `false` | prodoc-flow 画布节点可拖拽编辑（松手触发 `flowNodeMove`） |
+| `tocMaxHeight`    | `string`                   | `''`    | 目录侧栏高度上限；不传则跟随最近的尺寸容器                |
+| `linkClass`       | `(href) => string \| null` | —       | 给正文 `<a>` 追加 class（渲染器已按语义挂好四个钩子）     |
 
 | Events         | 参数                               | 说明                                                    |
 | -------------- | ---------------------------------- | ------------------------------------------------------- |
@@ -135,6 +139,47 @@ Markdown 正文的渲染核心，DocViewer / DocEditor / MarkdownEditor 的预�
 - **内嵌 Mermaid 图**：` ```mermaid ` 代码块的 `flowchart` / `sequenceDiagram` / `gantt` 分别渲染为原生流程图、时序图、甘特图（见下文「Mermaid 代码块：三种原生图」）；其余图型保留源码，不引入官方渲染器
 - **安全**：marked 输出可经 DOMPurify（可选 peer 依赖，动态加载）净化；链接白名单过滤
 - 移动端 TOC 折叠为浮层
+
+### 滚动容器怎么找
+
+目录高亮要跟着"正文实际在哪滚"走。`useScrollSpy` 按三步解析，前一步落空才走下一步：
+
+1. `scrollContainer` prop（元素，或选择器 → `closest` 匹配）；
+2. 最近的 `.nm-layout__content` 祖先（库自己的布局壳）；
+3. 向上找最近一个 `overflow-y: auto | scroll` 的祖先，优先**真的在溢出**的那个；都没有
+   就退到文档滚动元素。
+
+把阅读器嵌进自己的主区视图（面板、抽屉、分栏）时，第 3 步通常就能命中，不必传参。
+真落空了会 `console.warn` 一次——但只在**内容比视口还高**时才报：短文档本来就不需要
+scroll-spy，报一句"高亮不会跟随"只是噪音，噪音多了真问题就被淹掉。看到这条告警就说明
+该传 `scrollContainer` 了。
+
+目录侧栏的高度上限同理，默认跟随**最近的尺寸容器**（`100cqh`）：宿主只要在自己的滚动区
+上声明 `container-type: size` 就自动贴合，独立页面则退回小视口高度。布局不允许声明尺寸
+容器时，用 `tocMaxHeight`（`DocTocNav` 上是 `maxHeight`）显式给值。
+
+### 正文链接的语义钩子
+
+渲染出的 `<a>` 一律带 `neumorphism-link`，并按 `href` 再加一个语义钩子：
+
+| class                        | 判据                                           | 附带行为                                        |
+| ---------------------------- | ---------------------------------------------- | ----------------------------------------------- |
+| `neumorphism-link--external` | `http(s):` 开头，或协议相对（`//example.com`） | `target="_blank"` + `rel="noopener noreferrer"` |
+| `neumorphism-link--doc`      | `/` 或 `.` 开头，或以 `.md` 结尾               | 点击拦截并发 `docLink`（由宿主导航）            |
+| `neumorphism-link--anchor`   | `#` 开头                                       | —                                               |
+| `neumorphism-link--other`    | 其余（`mailto:` / `tel:` / `data:` …）         | —                                               |
+
+有了稳定钩子就不必再靠特异性打架（此前想改某一类链接的样子，得用双属性选择器把特异性
+抬到 `0,2,1` 才压得过底层，而集成方的样式往往是运行期插进 `<head>` 的，谁赢取决于顺序）。
+更细的业务分类用 `linkClass`：
+
+```ts
+// 把指向文档图节点的链接画成按钮
+const linkClass = (href: string) => (href.startsWith('#prodoc/') ? 'prodoc-link-btn' : null)
+```
+
+外链默认新窗口打开——SPA 里点一个外站链接就是整页导航，连接状态和正在跑的会话全丢，
+用户按"后退"回来是个重连中的空壳。
 
 ---
 
@@ -317,11 +362,11 @@ const { type, diagram } = parseMermaidDiagram(source)
 
 ## 元组件
 
-| 组件           | 职责           | 关键 props / 接口                                                                                      |
-| -------------- | -------------- | ------------------------------------------------------------------------------------------------------ |
-| `DocCodeBlock` | 代码块卡片     | `code`、`lang`（text/plain 不高亮）、`showLineNumbers`；一键复制（`useClipboard`）                     |
-| `DocTocNav`    | 目录导航面板   | `items`（`TocNode[]`）、`activeId`、`title`、`framed`；`select(id)` 事件；expose `scrollTocToActive()` |
-| `TocNodeItem`  | 目录树递归子件 | 一般经 DocTocNav 间接使用                                                                              |
+| 组件           | 职责           | 关键 props / 接口                                                                                                                      |
+| -------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `DocCodeBlock` | 代码块卡片     | `code`、`lang`（text/plain 不高亮）、`showLineNumbers`；一键复制（`useClipboard`）                                                     |
+| `DocTocNav`    | 目录导航面板   | `items`（`TocNode[]`）、`activeId`、`title`、`framed`、`maxHeight`、`collapsedGroups`；`select(id)` 事件；expose `scrollTocToActive()` |
+| `TocNodeItem`  | 目录树递归子件 | 一般经 DocTocNav 间接使用                                                                                                              |
 
 元组件不依赖 `ProDocNode` 数据契约，可脱离查看器自由组装——例如用 `useMarkdownToc` + `useScrollSpy` + `DocTocNav` 给任意长文页面加目录导航：
 

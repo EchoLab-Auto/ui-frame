@@ -1644,13 +1644,15 @@ import type { MarkdownRendererProps } from '@echolab-auto/ui-frame/doc'
 
 Markdown 渲染组件，支持目录（TOC）、代码高亮、内部链接跳转。
 
-| Props           | Type                    | Default | Description                                               |
-| --------------- | ----------------------- | ------- | --------------------------------------------------------- |
-| content         | `string`                | —       | Markdown 内容（必需）                                     |
-| className       | `string`                | `''`    | 自定义样式类名                                            |
-| showToc         | `boolean`               | `true`  | 是否显示目录                                              |
-| scrollContainer | `HTMLElement \| string` | —       | 滚动容器（不传则自动查找 `.nm-layout__content`）          |
-| flowEditable    | `boolean`               | `false` | prodoc-flow 画布节点可拖拽编辑（松手触发 `flowNodeMove`） |
+| Props           | Type                       | Default | Description                                                                         |
+| --------------- | -------------------------- | ------- | ----------------------------------------------------------------------------------- |
+| content         | `string`                   | —       | Markdown 内容（必需）                                                               |
+| className       | `string`                   | `''`    | 自定义样式类名                                                                      |
+| showToc         | `boolean`                  | `true`  | 是否显示目录                                                                        |
+| scrollContainer | `HTMLElement \| string`    | —       | 滚动容器（不传则按三步解析：`.nm-layout__content` → 最近的可滚祖先 → 文档滚动元素） |
+| flowEditable    | `boolean`                  | `false` | prodoc-flow 画布节点可拖拽编辑（松手触发 `flowNodeMove`）                           |
+| tocMaxHeight    | `string`                   | `''`    | 目录侧栏高度上限；不传则跟随最近的尺寸容器                                          |
+| linkClass       | `(href) => string \| null` | —       | 给正文 `<a>` 追加 class（渲染器已按语义挂好四个钩子）                               |
 
 **Events:** `docLink`、`flowNodeMove`（payload：`{ id, x, y, source, blockIndex }`，`source` 为该 prodoc-flow 块源码，供宿主定位写回）
 
@@ -1861,7 +1863,7 @@ scroll-spy：IntersectionObserver 跟踪内容区标题，输出激活 id；`scr
 ```ts
 interface UseScrollSpyOptions {
   content: Ref<HTMLElement | null> // 内容容器（heading 在其中）
-  scrollContainer?: Ref<HTMLElement | string | undefined> // 默认向上找 .nm-layout__content
+  scrollContainer?: Ref<HTMLElement | string | undefined> // 缺省：.nm-layout__content → 最近可滚祖先 → 文档滚动元素
   headingSelector?: string // 默认 'h1, h2, h3'
   watchSource?: () => unknown // 内容版本信号（变化时重建观察器）
   onActiveChange?: (id: string) => void

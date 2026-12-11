@@ -22,6 +22,21 @@ describe('DocTocNav', () => {
     expect(wrapper.text()).toContain('快速开始')
   })
 
+  it('maxHeight 覆盖高度上限（宿主既不能声明尺寸容器时的出口）', () => {
+    // 默认值跟随最近的尺寸容器（`100cqh`），但有些宿主既不能在自己的
+    // 滚动区上声明 `container-type: size`，又需要精确控制 —— 给它一个 prop。
+    const wrapper = mount(DocTocNav, {
+      props: { items: TREE, maxHeight: 'calc(100% - 40px)' },
+    })
+    expect(wrapper.find('.neumorphism-toc').attributes('style')).toContain('max-height')
+    expect(wrapper.find('.neumorphism-toc').attributes('style')).toContain('100% - 40px')
+  })
+
+  it('不传 maxHeight 时不写行内样式（仍由样式表的容器单位决定）', () => {
+    const wrapper = mount(DocTocNav, { props: { items: TREE } })
+    expect(wrapper.find('.neumorphism-toc').attributes('style')).toBeUndefined()
+  })
+
   it('framed=false 只渲染裸列表（无卡片外壳）', () => {
     const wrapper = mount(DocTocNav, { props: { items: TREE, framed: false } })
     expect(wrapper.find('.neumorphism-toc').exists()).toBe(false)

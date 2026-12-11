@@ -107,19 +107,26 @@ describe('NeumorphismIcon', () => {
     expect(wrapper.classes()).toContain('nm-icon--filled')
   })
 
-  it('注册表完整性：每个语义至少 1 条 path，且不含非法字符', () => {
+  it('注册表完整性：每个语义至少 1 条几何，且不含非法字符', () => {
     expect(ICON_NAMES.length).toBeGreaterThan(30)
     for (const name of ICON_NAMES) {
       const def = ICON_REGISTRY[name]
-      expect(def.paths.length, `${name} 无 path`).toBeGreaterThan(0)
+      expect(def.paths.length, `${name} 无几何`).toBeGreaterThan(0)
       for (const item of def.paths) {
-        // `paths` 允许 `d` 字符串或 `{ d, part }`（后者供消费方单独定位子元素）。
-        const d = typeof item === 'string' ? item : item.d
-        expect(d.trim().length, `${name} path 过短`).toBeGreaterThan(5)
-        // 只允许 SVG path 语法字符（防误把文字/emoji 塞进来）
-        expect(/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\-\s*]+$/.test(d), `${name} path 含非法字符`).toBe(
-          true
-        )
+        // `paths` 三种写法：`d` 字符串 / `{ d, part }` / `{ rect }` / `{ circle }`
+        if (typeof item === 'string' || 'd' in item) {
+          const d = typeof item === 'string' ? item : item.d
+          expect(d.trim().length, `${name} path 过短`).toBeGreaterThan(5)
+          // 只允许 SVG path 语法字符（防误把文字/emoji 塞进来）
+          expect(/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\-\s*]+$/.test(d), `${name} path 含非法字符`).toBe(
+            true
+          )
+        } else if ('rect' in item) {
+          expect(item.rect.width, `${name} rect 宽须为正`).toBeGreaterThan(0)
+          expect(item.rect.height, `${name} rect 高须为正`).toBeGreaterThan(0)
+        } else {
+          expect(item.circle.r, `${name} circle 半径须为正`).toBeGreaterThan(0)
+        }
         if (typeof item !== 'string') {
           // part 是给消费方的句柄：不能为空、不能带空白（CSS 属性选择器要用）。
           if (item.part != null) {
@@ -152,5 +159,59 @@ describe('NeumorphismIcon', () => {
     const wrapper = mount(NeumorphismIcon, { props: { name: 'nope' as never } })
     expect(wrapper.classes()).toContain('nm-icon--nope')
     expect(wrapper.findAll('path')).toHaveLength(1)
+  })
+
+  it('tone 别名：ok / warn / err 落到同色的规范档', () => {
+    // 「同义词不该有两个名字」——产品侧惯用短词，库里给别名而不是让每个
+    // 集成方在边界上翻译一次。别名归一后，样式表仍只认 7 档。
+    const aliases = [
+      ['ok', 'success'],
+      ['warn', 'warning'],
+      ['err', 'error'],
+    ] as const
+    for (const [alias, canonical] of aliases) {
+      const wrapper = mount(NeumorphismIcon, { props: { name: 'gear', tone: alias } })
+      expect(wrapper.classes(), alias).toContain(`nm-icon--tone-${canonical}`)
+      expect(wrapper.classes(), alias).not.toContain(`nm-icon--tone-${alias}`)
+    }
+  })
+
+  it('rect 几何渲染成 <rect>（不是转成 path）', () => {
+    // 注册表里 grid 是四个圆角矩形。以前它们是被手写成 path 的——从设计稿
+    // 复制过来要手工算圆弧，`check:icons` 只验语法、验不出形状对不对。
+    const wrapper = mount(NeumorphismIcon, { props: { name: 'grid' } })
+    const rects = wrapper.findAll('rect')
+    expect(rects).toHaveLength(4)
+    expect(wrapper.findAll('path')).toHaveLength(0)
+    expect(rects[0].attributes()).toMatchObject({
+      x: '3',
+      y: '3',
+      width: '7',
+      height: '7',
+      rx: '1.5',
+    })
+    // 具名子元素在原生元素上同样生效
+    expect(rects[0].attributes('data-part')).toBe('q1')
+  })
+
+  it('circle 几何渲染成 <circle>', () => {
+    // 注册表里目前没有以圆为主的语义，这里临时注入一条再撤销——让 `<circle>`
+    // 分支被组件真正走到，而不是只验一份复制到测试里的映射函数。
+    const registry = ICON_REGISTRY as unknown as Record<string, unknown>
+    registry.__test_ring = { paths: [{ circle: { cx: 12, cy: 12, r: 4 }, part: 'ring' }] }
+    try {
+      const wrapper = mount(NeumorphismIcon, { props: { name: '__test_ring' as never } })
+      const circles = wrapper.findAll('circle')
+      expect(circles).toHaveLength(1)
+      expect(circles[0].attributes()).toMatchObject({
+        cx: '12',
+        cy: '12',
+        r: '4',
+        'data-part': 'ring',
+      })
+      expect(wrapper.findAll('path')).toHaveLength(0)
+    } finally {
+      delete registry.__test_ring
+    }
   })
 })

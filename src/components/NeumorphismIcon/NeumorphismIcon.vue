@@ -35,11 +35,32 @@ import {
  * - `muted` → `--nm-text-secondary`
  * - `success` / `warning` / `error` / `info` → `--nm-color-*`
  *
+ * `ok` / `warn` / `err` 是 `success` / `warning` / `error` 的**别名**，三档
+ * 语义完全等价——产品侧惯用短词、库侧惯用完整词。给别名而不是让每个集成方在
+ * 边界上翻译一次：同义词不该有两个名字（见 `document/develop/known-issues.md`）。
+ *
  * 产品专属语义（如「推理中」「子代理」）不进库，调用方用 `style="color: …"`
  * 传自己的令牌——`inherit` 档就是纯 `currentColor`。
  */
 export type NeumorphismIconTone =
-  'inherit' | 'accent' | 'muted' | 'success' | 'warning' | 'error' | 'info'
+  | 'inherit'
+  | 'accent'
+  | 'muted'
+  | 'success'
+  | 'warning'
+  | 'error'
+  | 'info'
+  // 别名（与上面三档等价）
+  | 'ok'
+  | 'warn'
+  | 'err'
+
+/** 别名 → 规范档。渲染时归一，样式表只认 7 档。 */
+const TONE_ALIAS: Record<string, NeumorphismIconTone> = {
+  ok: 'success',
+  warn: 'warning',
+  err: 'error',
+}
 
 export interface NeumorphismIconProps {
   /** 语义图标名（见 `ICON_NAMES`） */
@@ -98,13 +119,46 @@ const definition = computed<IconDefinition>(
   () => (ICON_REGISTRY[props.name] ?? ICON_REGISTRY.close) as IconDefinition
 )
 
+/** 归一后的色调：别名落回规范档（`ok` → `success`） */
+const resolvedTone = computed<NeumorphismIconTone>(() => TONE_ALIAS[props.tone] ?? props.tone)
+
+/**
+ * 几何归一为可渲染列表。
+ *
+ * 注册表里一条几何有三种写法（`d` 字符串 / `{ d, part }` / `{ rect }` /
+ * `{ circle }`），模板要按元素类型分派。放在这里归一，模板就只剩三个分支，
+ * 不必在模板里写 `typeof` 判断。
+ */
+type RenderableShape =
+  | { kind: 'path'; d: string; part?: string }
+  | {
+      kind: 'rect'
+      x: number
+      y: number
+      width: number
+      height: number
+      rx?: number
+      ry?: number
+      part?: string
+    }
+  | { kind: 'circle'; cx: number; cy: number; r: number; part?: string }
+
+const shapes = computed<RenderableShape[]>(() =>
+  definition.value.paths.map(item => {
+    if (typeof item === 'string') return { kind: 'path', d: item }
+    if ('rect' in item) return { kind: 'rect', ...item.rect, part: item.part }
+    if ('circle' in item) return { kind: 'circle', ...item.circle, part: item.part }
+    return { kind: 'path', d: item.d, part: item.part }
+  })
+)
+
 const classes = computed(() => [
   'nm-icon',
   `nm-icon--${props.name}`,
   {
     // tone 前缀是必需的：语义名里本来就有 `warning` / `info`，
     // 裸 `nm-icon--warning` 会与「warning 图标」的钩子撞在一起
-    [`nm-icon--tone-${props.tone}`]: props.tone !== 'inherit',
+    [`nm-icon--tone-${resolvedTone.value}`]: resolvedTone.value !== 'inherit',
     'nm-icon--spin': props.spin,
     'nm-icon--pulse': props.pulse,
     'nm-icon--filled': definition.value.filled === true,
@@ -128,14 +182,28 @@ const classes = computed(() => [
     :aria-label="a11yLabel || undefined"
     focusable="false"
   >
-    <!-- `paths` 的每一项可能是 `d` 字符串，也可能是 `{ d, part }`——后者渲染
-         `data-part`，让消费方可以只动这一条路径（加载动画常见需求）。 -->
-    <path
-      v-for="(item, i) in definition.paths"
-      :key="i"
-      :d="typeof item === 'string' ? item : item.d"
-      :data-part="typeof item === 'string' ? undefined : item.part"
-    />
+    <!-- 几何按类型分派：`<path>` / `<rect>` / `<circle>`。`data-part` 让消费方
+         可以只动其中一条（加载动画常见需求），三种元素都支持。 -->
+    <template v-for="(shape, i) in shapes" :key="i">
+      <rect
+        v-if="shape.kind === 'rect'"
+        :x="shape.x"
+        :y="shape.y"
+        :width="shape.width"
+        :height="shape.height"
+        :rx="shape.rx"
+        :ry="shape.ry"
+        :data-part="shape.part"
+      />
+      <circle
+        v-else-if="shape.kind === 'circle'"
+        :cx="shape.cx"
+        :cy="shape.cy"
+        :r="shape.r"
+        :data-part="shape.part"
+      />
+      <path v-else :d="shape.d" :data-part="shape.part" />
+    </template>
   </svg>
 </template>
 

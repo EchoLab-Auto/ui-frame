@@ -242,6 +242,54 @@ describe('MarkdownRenderer', () => {
     document.body.innerHTML = ''
   })
 
+  it('链接挂语义 class：外链 / 锚点 / 文档链接 / 其他', () => {
+    // 此前正文链接只有 `.neumorphism-markdown-content a` 一条钩子，集成方想把
+    // 某一类链接画成按钮，只能靠双属性选择器把特异性抬到 0,2,1 去赢过底层 ——
+    // 而集成方的样式往往是运行期插进 <head> 的，谁赢取决于插入顺序。
+    const wrapper = mountRenderer(
+      '[文档](/guide/a.md) [相对](./b.md) [外链](https://example.com) [锚点](#sec) [邮件](mailto:a@b.c)'
+    )
+    expect(wrapper.find('a[href="/guide/a.md"]').classes()).toContain('neumorphism-link--doc')
+    expect(wrapper.find('a[href="./b.md"]').classes()).toContain('neumorphism-link--doc')
+    expect(wrapper.find('a[href="https://example.com"]').classes()).toContain(
+      'neumorphism-link--external'
+    )
+    expect(wrapper.find('a[href="#sec"]').classes()).toContain('neumorphism-link--anchor')
+    expect(wrapper.find('a[href="mailto:a@b.c"]').classes()).toContain('neumorphism-link--other')
+    // 每个链接都带基础钩子，便于统一改样式
+    for (const a of wrapper.findAll('a.neumorphism-link')) {
+      expect(a.exists()).toBe(true)
+    }
+    expect(wrapper.findAll('a.neumorphism-link')).toHaveLength(5)
+  })
+
+  it('外链在新窗口打开（SPA 里整页导航会撕掉 WebSocket 连接）', () => {
+    const wrapper = mountRenderer('[外链](https://example.com) [文档](/a.md)')
+    const external = wrapper.find('a[href="https://example.com"]')
+    expect(external.attributes('target')).toBe('_blank')
+    expect(external.attributes('rel')).toBe('noopener noreferrer')
+    // 站内链接不能带 target，否则每点一次就多一个面板标签页
+    expect(wrapper.find('a[href="/a.md"]').attributes('target')).toBeUndefined()
+  })
+
+  it('linkClass 让宿主给指定链接加自己的 class', () => {
+    const wrapper = mount(MarkdownRenderer, {
+      props: {
+        content: '[节点](#prodoc/node) [随便](https://example.com)',
+        linkClass: (href: string) => (href.startsWith('#prodoc/') ? 'prodoc-link-btn' : null),
+      },
+      global: { stubs: { teleport: false, transition: false } },
+    })
+    expect(wrapper.find('a[href="#prodoc/node"]').classes()).toContain('prodoc-link-btn')
+    expect(wrapper.find('a[href="https://example.com"]').classes()).not.toContain('prodoc-link-btn')
+  })
+
+  it('链接 href / title 走转义（属性注入无效）', () => {
+    const wrapper = mountRenderer('[x](https://example.com/" onmouseover="alert(1))')
+    const a = wrapper.find('a.neumorphism-link--external')
+    expect(a.attributes('onmouseover')).toBeUndefined()
+  })
+
   it('resets collapsed state when content changes', async () => {
     const wrapper = mountRenderer('# A\n\n## B')
     const toggle = wrapper.find('.toc-toggle')

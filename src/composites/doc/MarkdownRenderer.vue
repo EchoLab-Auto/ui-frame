@@ -25,6 +25,7 @@ import { useMarkdownToc } from './useMarkdownToc'
 import { useScrollSpy } from './useScrollSpy'
 import { mathExtensions, renderMath } from './math'
 import { MERMAID_GRAPH_ATTR, mermaidPlaceholder, setMermaidState } from './mermaid'
+import { classifyMarkdownLink, isDocLinkHref } from './markdown-link'
 import { parseMermaidDiagram } from './mermaid-diagram'
 import DocSequenceChart from './DocSequenceChart.vue'
 import DocGanttChart from './DocGanttChart.vue'
@@ -39,16 +40,34 @@ export interface MarkdownRendererProps {
   className?: string
   /** 是否显示目录 */
   showToc?: boolean
-  /** 滚动容器（HTMLElement 或 CSS 选择器）。不传则自动查找 .nm-layout__content */
+  /**
+   * 滚动容器（HTMLElement 或 CSS 选择器）。
+   *
+   * 不传时自动解析：`.nm-layout__content` → 最近的样式可滚祖先 → 文档滚动元素。
+   */
   scrollContainer?: HTMLElement | string
   /** prodoc-flow 画布节点可拖拽编辑（松手触发 flowNodeMove，由宿主持久化） */
   flowEditable?: boolean
+  /**
+   * 目录侧栏的高度上限，透传给 `DocTocNav`（不传则跟随最近的尺寸容器）。
+   */
+  tocMaxHeight?: string
+  /**
+   * 给正文里的 `<a>` 追加 class。
+   *
+   * 渲染器已经按语义挂好了 `neumorphism-link--external` / `--anchor` / `--doc` /
+   * `--other` 四个稳定钩子；这个函数用于更细的业务分类（例如把「指向文档图节点」
+   * 的链接画成按钮）。返回 `null` / 空串表示不加。
+   */
+  linkClass?: (href: string) => string | null | undefined
 }
 
 const props = withDefaults(defineProps<MarkdownRendererProps>(), {
   className: '',
   showToc: true,
   flowEditable: false,
+  tocMaxHeight: '',
+  linkClass: undefined,
 })
 
 const emit = defineEmits<{
@@ -99,6 +118,24 @@ renderer.code = ({ text, lang }) => {
 
 renderer.codespan = ({ text }) => {
   return `<code class="inline-code">${escapeHtml(text)}</code>`
+}
+
+/**
+ * `<a>`：挂语义 class，外链在新窗口打开。
+ *
+ * 外链必须拦一道 —— SPA 里点一个外站链接就是整页导航，WebSocket 连接、正在跑的
+ * 会话状态全部丢掉，用户按"后退"回来看到的是一个重连中的空壳。DOMPurify 的
+ * `ADD_ATTR` 里本来就放行了 `target`，只是从来没人往上写。
+ */
+renderer.link = function (this: InstanceType<typeof marked.Renderer>, { href, title, tokens }) {
+  const text = this.parser.parseInline(tokens)
+  const kind = classifyMarkdownLink(href)
+  const classes = ['neumorphism-link', `neumorphism-link--${kind}`]
+  const extra = props.linkClass?.(href)
+  if (extra) classes.push(extra)
+  const titleAttr = title ? ` title="${escapeHtml(title)}"` : ''
+  const targetAttr = kind === 'external' ? ' target="_blank" rel="noopener noreferrer"' : ''
+  return `<a href="${escapeHtml(href)}" class="${escapeHtml(classes.join(' '))}"${titleAttr}${targetAttr}>${text}</a>`
 }
 
 renderer.image = ({ href, title, text }) => {
@@ -161,7 +198,7 @@ function loadPurify(): void {
       if (dp && typeof dp.sanitize === 'function') {
         purify = (html: string) =>
           dp.sanitize(html, {
-            ADD_ATTR: ['data-code', 'data-heading-id', 'data-lang', 'target'],
+            ADD_ATTR: ['data-code', 'data-heading-id', 'data-lang', 'target', 'rel'],
           })
         // Re-render now that sanitization is available.
         doRender()
@@ -426,15 +463,11 @@ function handleContentClick(e: MouseEvent) {
     return
   }
 
-  // 2. 处理文档链接拦截
+  // 2. 处理文档链接拦截（判据与渲染时挂 `--doc` class 的是同一个）
   const link = target.closest('a')
   if (link) {
     const href = link.getAttribute('href')
-    if (
-      href &&
-      !href.startsWith('//') &&
-      (href.startsWith('/') || href.startsWith('.') || href.endsWith('.md'))
-    ) {
+    if (href && isDocLinkHref(href)) {
       e.preventDefault()
       emit('docLink', href)
     }
@@ -485,6 +518,7 @@ onBeforeUnmount(() => {
       v-model:collapsed-groups="collapsedGroups"
       :items="tocTree"
       :active-id="activeHeading"
+      :max-height="props.tocMaxHeight"
       @select="scrollToHeading"
     />
 

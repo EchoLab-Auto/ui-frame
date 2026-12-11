@@ -25,6 +25,14 @@ export interface DocTocNavProps {
    * 不传则组件内部自维护。
    */
   collapsedGroups?: Set<string>
+  /**
+   * 覆盖目录的高度上限（如 `calc(100% - 40px)` / `320px`）。
+   *
+   * 缺省跟随**最近的尺寸容器**（见样式里 `.neumorphism-toc` 的注释）：宿主只要
+   * 在自己的滚动区声明 `container-type: size`，这里就自动贴合；没有容器时按规范
+   * 退回小视口高度，与独立页面的行为一致。两样都不适合的宿主演用它显式给值。
+   */
+  maxHeight?: string
 }
 
 const props = withDefaults(defineProps<DocTocNavProps>(), {
@@ -32,6 +40,7 @@ const props = withDefaults(defineProps<DocTocNavProps>(), {
   title: '',
   framed: true,
   collapsedGroups: undefined,
+  maxHeight: '',
 })
 
 const emit = defineEmits<{
@@ -174,7 +183,13 @@ defineExpose({ scrollTocToActive })
 </script>
 
 <template>
-  <nav v-if="framed" ref="tocNavRef" class="neumorphism-toc" :aria-label="resolvedTitle">
+  <nav
+    v-if="framed"
+    ref="tocNavRef"
+    class="neumorphism-toc"
+    :aria-label="resolvedTitle"
+    :style="props.maxHeight ? { maxHeight: props.maxHeight } : undefined"
+  >
     <NeumorphismCard :elevation="-2" no-padding class="neumorphism-toc-card">
       <div class="neumorphism-toc-header">
         <span class="neumorphism-toc-title"
@@ -217,7 +232,20 @@ defineExpose({ scrollTocToActive })
   position: sticky;
   top: 20px;
   align-self: flex-start;
+  /*
+   * 高度上限：默认跟随**最近的尺寸容器**。
+   *
+   * 原来写死 `calc(100vh - 100px)`——对"独立页面里的阅读器"是对的，但嵌进别人的
+   * 壳之后可用高度由父容器决定、与视口无关：宿主 600px 高、视口 900px，目录上限
+   * 却是 800px，比它所在的滚动区还高，sticky 越过就贴不住，底部被祖先的
+   * `overflow: hidden` 裁掉。用户看到的是"目录卡缺了一截"，还会误以为是滚动 bug。
+   *
+   * `cqh` 在没有可用尺寸容器时按规范退回**小视口**高度（≈`svh`），所以独立页面
+   * 行为不变；宿主要精确贴合，只需在自己的滚动区声明 `container-type: size`。
+   * 两条声明是特性回退：不认容器单位的浏览器丢弃第二条。
+   */
   max-height: calc(100vh - 100px);
+  max-height: calc(100cqh - 40px);
   overflow-y: auto;
   /* 组件内部层级（非全局浮层，从 1 起） */
   z-index: 1;

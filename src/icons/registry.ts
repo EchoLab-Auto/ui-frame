@@ -13,32 +13,82 @@
  */
 
 /**
- * 图标里的一条路径。
+ * 图标里的一条几何。
  *
- * 两种写法等价：直接给 `d` 字符串（绝大多数），或给 `{ d, part }` 加一个
- * **具名子元素**标记。
+ * 三种写法：
+ * - 直接给 `d` 字符串（绝大多数）——渲染为 `<path>`；
+ * - 给 `{ d, part }`——同上，额外挂 `data-part` 具名子元素（见下）；
+ * - 给 `{ rect }` / `{ circle }`——渲染为原生 `<rect>` / `<circle>`。
+ *
+ * 为什么要后两种：path 理论上能表达一切，所以这不是能力缺失。问题是**从设计稿
+ * 复制过来要手工转换**，而手写圆弧极易算错（`rx` 偏移、扫掠方向、大弧标志位任一
+ * 写错，图形就是错的），`check:icons` 只校验 path 语法合法、验不出形状对不对。
+ * 圆角矩形和圆是唯一两类高频、转换必错、且有一等公民元素的形状，直接收原语。
+ *
+ * @example
+ * ```ts
+ * grid: {
+ *   paths: [
+ *     { rect: { x: 3, y: 3, width: 7, height: 7, rx: 1.5 }, part: 'q1' },
+ *     { circle: { cx: 12, cy: 12, r: 4 } },
+ *   ],
+ * }
+ * ```
  */
-export type IconPath =
-  | string
-  | {
-      /** SVG path 的 `d`。 */
-      d: string
-      /**
-       * 具名子元素，渲染为 `data-part="…"`。
-       *
-       * 存在理由：有些图标要**只动其中一条路径**（光标闪、对勾描画、宫格
-       * 逐格点亮）。消费方拿不到子元素句柄时，这类动画只能靠"自己再画一份
-       * SVG"，于是几何就分裂成两份。给一条路径起个名字，动画归消费方、
-       * 几何归注册表。
-       *
-       * 命名只在本图标内唯一即可，不含语义（`cursor` / `check` / `q1`）。
-       */
-      part?: string
-    }
+export type IconPath = string | IconPathPath | IconPathRect | IconPathCircle
+
+/** 所有几何写法共有的字段。 */
+interface IconPathBase {
+  /**
+   * 具名子元素，渲染为 `data-part="…"`。
+   *
+   * 存在理由：有些图标要**只动其中一条路径**（光标闪、对勾描画、宫格
+   * 逐格点亮）。消费方拿不到子元素句柄时，这类动画只能靠"自己再画一份
+   * SVG"，于是几何就分裂成两份。给一条路径起个名字，动画归消费方、
+   * 几何归注册表。
+   *
+   * 命名只在本图标内唯一即可，不含语义（`cursor` / `check` / `q1`）。
+   */
+  part?: string
+}
+
+/** `<path>`——`d` 为 SVG path 数据。 */
+export interface IconPathPath extends IconPathBase {
+  d: string
+}
+
+/** `<rect>` 的几何（viewBox 坐标，非百分比）。 */
+export interface IconRectGeometry {
+  x: number
+  y: number
+  width: number
+  height: number
+  /** 圆角半径。缺省直角。 */
+  rx?: number
+  /** 圆角半径（纵向）。缺省同 `rx`。 */
+  ry?: number
+}
+
+/** `<circle>` 的几何（viewBox 坐标，非百分比）。 */
+export interface IconCircleGeometry {
+  cx: number
+  cy: number
+  r: number
+}
+
+/** `<rect>`——圆角矩形。 */
+export interface IconPathRect extends IconPathBase {
+  rect: IconRectGeometry
+}
+
+/** `<circle>`——圆。 */
+export interface IconPathCircle extends IconPathBase {
+  circle: IconCircleGeometry
+}
 
 /** 单条图标定义。 */
 export interface IconDefinition {
-  /** 路径序列（按顺序渲染为 `<path>`）。 */
+  /** 几何序列（按顺序渲染，`<path>` / `<rect>` / `<circle>` 混排）。 */
   paths: IconPath[]
   /** 实心图标：`fill: currentColor` + `stroke: none`（默认线框）。 */
   filled?: boolean
@@ -380,23 +430,14 @@ export const ICON_REGISTRY = {
     ],
   },
   grid: {
+    // 四宫格：四个 7×7 圆角矩形。原先是照着设计稿手转的四条 path，
+    // 每条都是一个 `h4 A1.5 … z` 的圆角方框——转换一次错一次的典型，
+    // 改成 `rect` 原语后几何与设计稿一一对应。
     paths: [
-      {
-        d: 'M4.5 3h4A1.5 1.5 0 0 1 10 4.5v4A1.5 1.5 0 0 1 8.5 10h-4A1.5 1.5 0 0 1 3 8.5v-4A1.5 1.5 0 0 1 4.5 3z',
-        part: 'q1',
-      },
-      {
-        d: 'M15.5 3h4A1.5 1.5 0 0 1 21 4.5v4A1.5 1.5 0 0 1 19.5 10h-4A1.5 1.5 0 0 1 14 8.5v-4A1.5 1.5 0 0 1 15.5 3z',
-        part: 'q2',
-      },
-      {
-        d: 'M4.5 14h4A1.5 1.5 0 0 1 10 15.5v4A1.5 1.5 0 0 1 8.5 21h-4A1.5 1.5 0 0 1 3 19.5v-4A1.5 1.5 0 0 1 4.5 14z',
-        part: 'q3',
-      },
-      {
-        d: 'M15.5 14h4A1.5 1.5 0 0 1 21 15.5v4A1.5 1.5 0 0 1 19.5 21h-4A1.5 1.5 0 0 1 14 19.5v-4A1.5 1.5 0 0 1 15.5 14z',
-        part: 'q4',
-      },
+      { rect: { x: 3, y: 3, width: 7, height: 7, rx: 1.5 }, part: 'q1' },
+      { rect: { x: 14, y: 3, width: 7, height: 7, rx: 1.5 }, part: 'q2' },
+      { rect: { x: 3, y: 14, width: 7, height: 7, rx: 1.5 }, part: 'q3' },
+      { rect: { x: 14, y: 14, width: 7, height: 7, rx: 1.5 }, part: 'q4' },
     ],
   },
   /** 撤销 / 重做（历史操作，箭头带一段回转弧）。 */

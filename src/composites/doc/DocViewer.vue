@@ -24,10 +24,27 @@ export interface DocViewerProps {
   initialPath?: string
   /** 自定义样式类名 */
   className?: string
+  /**
+   * 正文滚动容器（元素或 CSS 选择器）。
+   *
+   * 不传时由 `useScrollSpy` 自己解析（`.nm-layout__content` → 最近的样式可滚
+   * 祖先 → 文档滚动元素）。宿主**自己管滚动**（把阅读器嵌进自己的主区视图）
+   * 时传它，目录的章节高亮才会跟着滚动走；否则解析不到就只剩告警。
+   */
+  scrollContainer?: HTMLElement | string
+  /**
+   * 目录侧栏的高度上限，透传给 `DocTocNav`。
+   *
+   * 缺省跟随最近的尺寸容器（`container-type: size`）；宿主既不能声明尺寸容器、
+   * 又需要精确控制时用它。
+   */
+  tocMaxHeight?: string
 }
 
 const props = withDefaults(defineProps<DocViewerProps>(), {
   className: '',
+  scrollContainer: undefined,
+  tocMaxHeight: '',
 })
 
 const emit = defineEmits<{
@@ -204,6 +221,8 @@ function onCanvasNavigate(path: string) {
                     v-if="viewMode === 'doc'"
                     :key="displayNode.path"
                     :content="displayNode.body"
+                    :scroll-container="props.scrollContainer"
+                    :toc-max-height="props.tocMaxHeight"
                     @doc-link="onDocLink"
                   />
                   <DocFlowCanvas

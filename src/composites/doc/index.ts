@@ -36,6 +36,8 @@ export type { DocViewerProps } from './DocViewer.vue'
 /** @category 组合组件 */
 export { default as MarkdownRenderer } from './MarkdownRenderer.vue'
 export type { MarkdownRendererProps } from './MarkdownRenderer.vue'
+export { classifyMarkdownLink, isDocLinkHref } from './markdown-link'
+export type { MarkdownLinkKind } from './markdown-link'
 
 /** @category 组合组件 */
 export { default as DocEditor } from './DocEditor.vue'

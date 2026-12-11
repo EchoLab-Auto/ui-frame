@@ -5,8 +5,10 @@
  *
  * 规则来源：`document/develop/design-philosophy.md` §8「图标体系」。
  * 校验项：
- *   1. 图标注册表（`src/icons/registry.ts`）自身合法——每条至少 1 个 path，
- *      `d` 只含 SVG path 语法字符；
+ *   1. 图标注册表（`src/icons/registry.ts`）自身合法——每条几何要么是 path
+ *      （`d` 只含 SVG path 语法字符），要么是 `rect` / `circle`（数值合法）；
+ *   1b. 同一组几何不许挂在两个语义名下；
+ *   1c. 文档里写的语义图标**数量与名单**必须与注册表一致（见规则 4）；
  *   2. 组件不得再**新建**第二套图标尺寸档：`<svg>` 显式 `width`/`height`
  *      属性须 ∈ {12,14,16,18,20,24,32}；`stroke-width` ∈ {0.5,1,1.5,2,2.5,3}；
  *   3. 组件模板里不得用 emoji / 符号字符充当图标（内容表达除外）。
@@ -21,7 +23,7 @@
  * 用法：node scripts/check-icons.mjs   （退出码 1 = 有违例）
  */
 
-import { readFileSync, readdirSync, statSync } from 'fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'fs'
 import { dirname, join, relative, resolve } from 'path'
 import { fileURLToPath } from 'url'
 
@@ -70,13 +72,53 @@ const rel = file => relative(root, file)
 // ── 规则 1：注册表自身 ─────────────────────────────────────────────
 const registryPath = resolve(srcDir, 'icons/registry.ts')
 const registry = readFileSync(registryPath, 'utf-8')
-const pathLiterals = [...registry.matchAll(/'(M[^']{5,})'/g)].map(m => m[1])
-if (pathLiterals.length === 0) {
-  findings.push(`${rel(registryPath)}  注册表未解析到任何 path（格式变了？同步更新本脚本）`)
+// 注释先剥掉：类型定义与 `@example` 里的 `{ rect: {…} }` 不是几何，
+// 留着会让计数和查重都多算。
+const registryCode = registry.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+const pathLiterals = [...registryCode.matchAll(/'(M[^']{5,})'/g)].map(m => m[1])
+// 原生元素几何（`{ rect: {…} }` / `{ circle: {…} }`）——2026-12 起允许，
+// 免得把圆角矩形和圆手工转成 path（转换一次错一次的典型）。
+const rectLiterals = [...registryCode.matchAll(/rect:\s*\{([^}]*)\}/g)].map(m => m[1])
+const circleLiterals = [...registryCode.matchAll(/circle:\s*\{([^}]*)\}/g)].map(m => m[1])
+if (pathLiterals.length + rectLiterals.length + circleLiterals.length === 0) {
+  findings.push(`${rel(registryPath)}  注册表未解析到任何几何（格式变了？同步更新本脚本）`)
 }
 for (const d of pathLiterals) {
   if (!/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\-\s]+$/.test(d)) {
     findings.push(`${rel(registryPath)}  path 含非 SVG 语法字符：${d.slice(0, 40)}`)
+  }
+}
+/** 取 `{ x: 3, y: 3, … }` 里的数字字段 */
+function numField(body, key) {
+  const m = body.match(new RegExp(`\\b${key}\\s*:\\s*(-?[\\d.]+)`))
+  return m ? Number(m[1]) : undefined
+}
+for (const body of rectLiterals) {
+  for (const key of ['x', 'y', 'width', 'height']) {
+    if (numField(body, key) === undefined) {
+      findings.push(`${rel(registryPath)}  rect 缺少 ${key}（${body.trim().slice(0, 40)}）`)
+    }
+  }
+  if ((numField(body, 'width') ?? 0) <= 0 || (numField(body, 'height') ?? 0) <= 0) {
+    findings.push(
+      `${rel(registryPath)}  rect 的 width/height 必须为正（${body.trim().slice(0, 40)}）`
+    )
+  }
+  for (const key of ['rx', 'ry']) {
+    const v = numField(body, key)
+    if (v !== undefined && v < 0) {
+      findings.push(`${rel(registryPath)}  rect 的 ${key} 不能为负（${body.trim().slice(0, 40)}）`)
+    }
+  }
+}
+for (const body of circleLiterals) {
+  for (const key of ['cx', 'cy', 'r']) {
+    if (numField(body, key) === undefined) {
+      findings.push(`${rel(registryPath)}  circle 缺少 ${key}（${body.trim().slice(0, 40)}）`)
+    }
+  }
+  if ((numField(body, 'r') ?? 0) <= 0) {
+    findings.push(`${rel(registryPath)}  circle 的 r 必须为正（${body.trim().slice(0, 40)}）`)
   }
 }
 
@@ -93,19 +135,31 @@ for (const d of pathLiterals) {
 // 单行条目（`close: { paths: ['…', '…'] },`）与多行条目要一起覆盖。
 const semanticSigs = new Map()
 const blocks = [...registry.matchAll(/^ {2}'?([a-z][a-z0-9-]*)'?:\s*\{/gm)]
+const blockStarts = [...registryCode.matchAll(/^ {2}'?([a-z][a-z0-9-]*)'?:\s*\{/gm)].map(m => ({
+  name: m[1],
+  index: m.index,
+}))
+blocks.length = 0
+blocks.push(...blockStarts)
 for (let i = 0; i < blocks.length; i++) {
-  const name = blocks[i][1]
+  const name = blocks[i].name
   const from = blocks[i].index
-  const to = i + 1 < blocks.length ? blocks[i + 1].index : registry.length
-  const body = registry.slice(from, to)
+  const to = i + 1 < blocks.length ? blocks[i + 1].index : registryCode.length
+  const body = registryCode.slice(from, to)
   const ds = [...body.matchAll(/'(M[^']+)'/g)].map(x => x[1])
-  if (ds.length === 0) continue
-  const sig = ds.join('|')
+  // rect / circle 也要进签名——否则这类图标整体退出查重，重复几何就漏了
+  const rs = [...body.matchAll(/rect:\s*\{([^}]*)\}/g)].map(x => `rect:${x[1].replace(/\s+/g, '')}`)
+  const cs = [...body.matchAll(/circle:\s*\{([^}]*)\}/g)].map(
+    x => `circle:${x[1].replace(/\s+/g, '')}`
+  )
+  const geoms = [...ds, ...rs, ...cs]
+  if (geoms.length === 0) continue
+  const sig = geoms.join('|')
   const seen = semanticSigs.get(sig)
   if (seen) {
     findings.push(
       `${rel(registryPath)}  「${name}」与「${seen}」的几何完全相同——` +
-        `同一张图不该有两个语义名，留一个（或让它们真的不同）`,
+        `同一张图不该有两个语义名，留一个（或让它们真的不同）`
     )
   } else {
     semanticSigs.set(sig, name)
@@ -188,6 +242,54 @@ for (const file of walk(srcDir)) {
   }
 }
 
+// ── 规则 4：文档声明的"N 个语义"与图标目录名单 ────────────────────
+//
+// 为什么需要它：`document/user/components/icon.md` 写着"79 个语义名"，而注册
+// 表早已是 92 —— 少了 13 条，且那 13 条一条都没进目录表。数字写进文档的那一刻
+// 就开始漂，与其要求每次加图标都记得改四处文案，不如让脚本报。
+const iconNames = blocks.map(b => b.name)
+const ICON_DOC = resolve(root, 'document/user/components/icon.md')
+if (existsSync(ICON_DOC)) {
+  const doc = readFileSync(ICON_DOC, 'utf-8')
+  // 4a. "N 个语义名" / "图标目录（N 个）" / "// N" 这三种写法里的数字
+  for (const m of doc.matchAll(/(\d+)\s*个语义/g)) {
+    if (Number(m[1]) !== iconNames.length) {
+      findings.push(`${rel(ICON_DOC)}  声称 ${m[1]} 个语义，注册表实际 ${iconNames.length} 个`)
+    }
+  }
+  // 示例代码里的 `console.log(ICON_NAMES.length) // 79`
+  for (const m of doc.matchAll(/ICON_NAMES\.length\)?\s*\/\/\s*(\d+)/g)) {
+    if (Number(m[1]) !== iconNames.length) {
+      findings.push(
+        `${rel(ICON_DOC)}  示例注释写 ${m[1]} 个语义，注册表实际 ${iconNames.length} 个`
+      )
+    }
+  }
+  for (const m of doc.matchAll(/##\s*图标目录（(\d+)\s*个）/g)) {
+    if (Number(m[1]) !== iconNames.length) {
+      findings.push(
+        `${rel(ICON_DOC)}  图标目录标题写 ${m[1]} 个，注册表实际 ${iconNames.length} 个`
+      )
+    }
+  }
+  // 4b. 目录表列出的名单必须与注册表逐一对齐（漏写的会被点出来）
+  const tableStart = doc.indexOf('## 图标目录')
+  const tableEnd = doc.indexOf('## 自定义图标')
+  if (tableStart >= 0 && tableEnd > tableStart) {
+    const listed = [...doc.slice(tableStart, tableEnd).matchAll(/`([a-z][a-z0-9-]*)`/g)].map(
+      m => m[1]
+    )
+    const missing = iconNames.filter(n => !listed.includes(n))
+    const extra = listed.filter(n => !iconNames.includes(n))
+    if (missing.length > 0) {
+      findings.push(`${rel(ICON_DOC)}  图标目录漏了 ${missing.length} 个：${missing.join(' ')}`)
+    }
+    if (extra.length > 0) {
+      findings.push(`${rel(ICON_DOC)}  图标目录多出 ${extra.length} 个：${extra.join(' ')}`)
+    }
+  }
+}
+
 if (findings.length > 0) {
   console.error(`\n发现 ${findings.length} 处图标规范违例：`)
   for (const f of findings) console.error(`  ✗ ${f}`)
@@ -195,5 +297,7 @@ if (findings.length > 0) {
 }
 
 console.log(
-  `✓ check:icons — 注册表 ${pathLiterals.length} 条 path 合法；组件图标尺寸/线宽/emoji 检查通过`
+  `✓ check:icons — ${iconNames.length} 个语义（${pathLiterals.length} 条 path、` +
+    `${rectLiterals.length} 个 rect、${circleLiterals.length} 个 circle）合法；` +
+    `文档名单对齐；组件图标尺寸/线宽/emoji 检查通过`
 )
