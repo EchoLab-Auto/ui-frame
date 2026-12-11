@@ -10,10 +10,12 @@ link:
     'design-philosophy | 设计理念',
     'meta-design-specification | 元 UI 设计规范',
     'design-patterns | 设计模式',
+    'neumorph-geometry | 新拟物几何与光照',
     'develop-pipeline | 开发流程',
     'documentation-guide | 文档规范',
     'ci-pipeline | CI 流程',
     'readme-specification | README 规范',
+    'known-issues | 已知问题与改进建议',
   ]
 ---
 
