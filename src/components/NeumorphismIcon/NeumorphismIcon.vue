@@ -128,7 +128,14 @@ const classes = computed(() => [
     :aria-label="a11yLabel || undefined"
     focusable="false"
   >
-    <path v-for="(d, i) in definition.paths" :key="i" :d="d" />
+    <!-- `paths` 的每一项可能是 `d` 字符串，也可能是 `{ d, part }`——后者渲染
+         `data-part`，让消费方可以只动这一条路径（加载动画常见需求）。 -->
+    <path
+      v-for="(item, i) in definition.paths"
+      :key="i"
+      :d="typeof item === 'string' ? item : item.d"
+      :data-part="typeof item === 'string' ? undefined : item.part"
+    />
   </svg>
 </template>
 

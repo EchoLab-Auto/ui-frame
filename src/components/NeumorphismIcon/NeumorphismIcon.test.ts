@@ -112,14 +112,39 @@ describe('NeumorphismIcon', () => {
     for (const name of ICON_NAMES) {
       const def = ICON_REGISTRY[name]
       expect(def.paths.length, `${name} 无 path`).toBeGreaterThan(0)
-      for (const d of def.paths) {
+      for (const item of def.paths) {
+        // `paths` 允许 `d` 字符串或 `{ d, part }`（后者供消费方单独定位子元素）。
+        const d = typeof item === 'string' ? item : item.d
         expect(d.trim().length, `${name} path 过短`).toBeGreaterThan(5)
         // 只允许 SVG path 语法字符（防误把文字/emoji 塞进来）
         expect(/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\-\s*]+$/.test(d), `${name} path 含非法字符`).toBe(
           true
         )
+        if (typeof item !== 'string') {
+          // part 是给消费方的句柄：不能为空、不能带空白（CSS 属性选择器要用）。
+          if (item.part != null) {
+            expect(item.part, `${name} 的 part 不能为空`).toMatch(/^[a-z][a-z0-9-]*$/)
+          }
+        }
       }
     }
+  })
+
+  it('具名子元素渲染成 data-part（消费方靠它单独挂动画）', () => {
+    // 这条是 `IconPath.part` 的存在理由：没有它，需要"只动一条路径"的图标
+    // 只能由消费方再画一份 SVG，几何就分裂成两份。
+    const wrapper = mount(NeumorphismIcon, { props: { name: 'terminal' } })
+    const parts = wrapper.findAll('path[data-part]')
+    expect(parts.length).toBe(1)
+    expect(parts[0].attributes('data-part')).toBe('cursor')
+    // 没声明 part 的路径不该凭空多出属性（否则 CSS 会选中一整片）。
+    expect(wrapper.findAll('path:not([data-part])').length).toBe(1)
+  })
+
+  it('未声明 part 的图标与从前一致（没有多余的 data-part）', () => {
+    const wrapper = mount(NeumorphismIcon, { props: { name: 'close' } })
+    expect(wrapper.findAll('path[data-part]').length).toBe(0)
+    expect(wrapper.findAll('path').length).toBe(ICON_REGISTRY.close.paths.length)
   })
 
   it('未知语义名回退 close（不崩、不空白）', () => {
