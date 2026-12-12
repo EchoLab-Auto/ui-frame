@@ -12,6 +12,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../pages/ComponentsPage.vue'),
   },
   {
+    path: '/ascii-motion',
+    name: 'AsciiMotion',
+    component: () => import('../pages/demos/AsciiMotionDemo.vue'),
+  },
+  {
     path: '/layout',
     name: 'Layout',
     component: () => import('../pages/LayoutPage.vue'),

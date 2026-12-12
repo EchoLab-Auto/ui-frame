@@ -44,6 +44,7 @@ import CanvasDemo from './CanvasDemo.vue'
 import LogoDemo from './LogoDemo.vue'
 import ArtDemo from './ArtDemo.vue'
 import AsciiArtDemo from './AsciiArtDemo.vue'
+import AsciiMotionDemo from './AsciiMotionDemo.vue'
 import DecryptDemo from './DecryptDemo.vue'
 import PixelFontDemo from './PixelFontDemo.vue'
 import GraphDemo from './GraphDemo.vue'
@@ -472,6 +473,14 @@ export const demoCategories: DemoCategory[] = [
         badge: '图片 → 点阵 · 字符画 / 波点两种蒙版 · 实时调参',
         full: true,
         component: AsciiArtDemo,
+      },
+      {
+        id: 'ascii-motion',
+        nav: '字符转场 ASCII Motion',
+        title: 'ASCII Motion 字符转场',
+        badge: '登机牌 · 生产发布 · 加入团队',
+        full: true,
+        component: AsciiMotionDemo,
       },
       {
         id: 'decrypt-text',
