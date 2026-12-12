@@ -509,6 +509,7 @@ import type {
   CardVariant,
   CardDepth,
   CardGlass,
+  CardMotion,
 } from '@echolab-auto/ui-frame'
 ```
 
@@ -519,6 +520,7 @@ import type {
 | radius    | `number`                       | `24`    | 圆角半径（px 像素值）                                                                                                                                                                                                    |
 | noPadding | `boolean`                      | `false` | 是否移除内边距                                                                                                                                                                                                           |
 | glass     | `boolean \| CardGlass`         | `false` | 玻璃拟态档位：`float`（悬浮磨砂，同按钮 `variant="glass"`）/ `raised`（磨砂 + 凸起双阴影，同 `"glass-raised"`）/ `pressed`（磨砂 + 凹陷内阴影，同 `"glass-pressed"`）；`true` 等价 `float`；阴影强度跟随 `\|elevation\|` |
+| motion    | `boolean \| CardMotion`        | `false` | 卡面动态效果：`'ascii'`（或 `true`）在内容下方铺一层彩色 ASCII 字符波，`pointer-events: none`；`prefers-reduced-motion` 时降级为一张静止画面。浓淡可用根节点 `--nm-card-motion-opacity`（缺省 `1`）整体缩放              |
 
 **Slots:** `header`, default, `footer`
 

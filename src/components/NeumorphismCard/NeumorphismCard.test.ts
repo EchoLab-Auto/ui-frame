@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import NeumorphismCard from './NeumorphismCard.vue'
@@ -362,5 +362,251 @@ describe('NeumorphismCard — 超椭圆轮廓（squircle / clipPath）', () => {
     await wrapper.setProps({ radius: 0 })
     await nextTick()
     expect(clipOf(wrapper)).toBe('')
+  })
+})
+
+// ============================================================
+//  motion（ASCII 字符波底纹）
+//
+//  契约只看「可观察行为」，不锁实现细节：
+//    1. 默认关 —— 零额外 DOM、零 rAF；
+//    2. 开了才有 canvas，且它排在内容之前（背景层，不能盖住文字）；
+//    3. 真的逐帧往画布上写字（fillText 计数），而不是挂个空 canvas 充数；
+//    4. reduced-motion 只画一帧、不排下一帧；
+//    5. 卸载后不再排帧。
+// ============================================================
+describe('NeumorphismCard — motion', () => {
+  let calls: Record<string, number>
+  let rafQueue: FrameRequestCallback[]
+  let rafHandles: Map<number, FrameRequestCallback>
+  let rafSeq = 0
+  let frames = 0
+
+  /** canvas 2D 上下文：方法调用计数（以 fillText 当「这一帧画了字」的证据） */
+  function stubCanvas(): void {
+    calls = {}
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement
+    ) {
+      const ctx = new Proxy({ canvas: this } as Record<PropertyKey, unknown>, {
+        get: (target, prop) => {
+          const own = Reflect.get(target, prop)
+          if (own !== undefined) return own
+          return () => {
+            calls[String(prop)] = (calls[String(prop)] ?? 0) + 1
+          }
+        },
+        set: (target, prop, value) => {
+          Reflect.set(target, prop, value)
+          return true
+        },
+      })
+      return ctx as unknown as CanvasRenderingContext2D
+    })
+  }
+
+  /** rAF 桩成手动队列：只有显式 driveFrame 才推进一帧（时序可断言） */
+  function stubAnimationFrame(): void {
+    rafQueue = []
+    rafHandles = new Map()
+    rafSeq = 0
+    frames = 0
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafSeq += 1
+      rafHandles.set(rafSeq, cb)
+      rafQueue.push(cb)
+      return rafSeq
+    })
+    vi.stubGlobal('cancelAnimationFrame', (handle: number) => {
+      const cb = rafHandles.get(handle)
+      rafHandles.delete(handle)
+      if (!cb) return
+      const index = rafQueue.indexOf(cb)
+      if (index >= 0) rafQueue.splice(index, 1)
+    })
+  }
+
+  function driveFrame(): void {
+    const queue = rafQueue
+    rafQueue = []
+    frames += 1
+    const now = performance.now() + frames * 20
+    for (const cb of queue) cb(now)
+  }
+
+  function stubMedia(reduceMotion: boolean): void {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: reduceMotion && query.includes('prefers-reduced-motion'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      onchange: null,
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+  }
+
+  /** 尺寸 / 配色 / 观察者全部桩掉：jsdom 没有布局，也没有 canvas */
+  function stubEnvironment(reduceMotion = false): void {
+    stubCanvas()
+    stubAnimationFrame()
+    stubMedia(reduceMotion)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 200,
+      height: 120,
+      top: 0,
+      left: 0,
+      right: 200,
+      bottom: 120,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect)
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+      getPropertyValue: () => '',
+      borderTopLeftRadius: '24px',
+    } as unknown as CSSStyleDeclaration)
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn()
+        unobserve = vi.fn()
+        disconnect = vi.fn()
+      }
+    )
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe = vi.fn()
+        unobserve = vi.fn()
+        disconnect = vi.fn()
+        takeRecords = vi.fn(() => [])
+      }
+    )
+  }
+
+  beforeEach(() => {
+    stubEnvironment()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('默认（不传 motion）不渲染 canvas、不动画 —— 零行为变化', async () => {
+    const wrapper = mount(NeumorphismCard, { slots: { default: 'Body' } })
+    await nextTick()
+    expect(wrapper.find('.nm-card__motion').exists()).toBe(false)
+    expect(wrapper.classes()).not.toContain('nm-card--motion')
+    expect(rafQueue).toHaveLength(0)
+  })
+
+  it('motion=true 归一为 ascii：渲染背景层 canvas，且排在内容之前', async () => {
+    const wrapper = mount(NeumorphismCard, {
+      props: { motion: true },
+      slots: { header: '<h3>H</h3>', default: 'Body' },
+    })
+    await nextTick()
+    const canvas = wrapper.find('.nm-card__motion')
+    expect(canvas.exists()).toBe(true)
+    expect(canvas.attributes('aria-hidden')).toBe('true')
+    expect(wrapper.classes()).toContain('nm-card--motion')
+    // 背景层：第一个子元素就是它，header/body 都排在后面（否则会盖住文字）
+    expect(wrapper.element.firstElementChild).toBe(canvas.element)
+    wrapper.unmount()
+  })
+
+  it("motion='ascii' 与 motion=true 等价", async () => {
+    const wrapper = mount(NeumorphismCard, { props: { motion: 'ascii' } })
+    await nextTick()
+    expect(wrapper.find('.nm-card__motion').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('不认识的效果名当关闭 —— 不静默半开', async () => {
+    const wrapper = mount(NeumorphismCard, { props: { motion: 'wave' as never } })
+    await nextTick()
+    expect(wrapper.find('.nm-card__motion').exists()).toBe(false)
+    expect(wrapper.classes()).not.toContain('nm-card--motion')
+  })
+
+  it('驱动一帧：真的把字符画上去，且按亮度档批量设样式', async () => {
+    const wrapper = mount(NeumorphismCard, { props: { motion: true } })
+    await nextTick()
+    // 开启后立刻排了首帧
+    expect(rafQueue).toHaveLength(1)
+    driveFrame()
+    expect(calls.clearRect ?? 0).toBe(1)
+    expect(calls.fillText ?? 0).toBeGreaterThan(20)
+    // 6 档亮度 → 每帧最多 6 次 fillStyle 切换（不是逐格设）
+    expect(calls.fillStyle ?? 0).toBeLessThanOrEqual(6)
+    wrapper.unmount()
+  })
+
+  it('reduced-motion：只画一帧静止画面，不排下一帧', async () => {
+    stubEnvironment(true)
+    const wrapper = mount(NeumorphismCard, { props: { motion: true } })
+    await nextTick()
+    expect(calls.fillText ?? 0).toBeGreaterThan(20)
+    expect(rafQueue).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('卸载后停止循环：不再排帧', async () => {
+    const wrapper = mount(NeumorphismCard, { props: { motion: true } })
+    await nextTick()
+    driveFrame()
+    expect(rafQueue).toHaveLength(1)
+    wrapper.unmount()
+    expect(rafQueue).toHaveLength(0)
+  })
+
+  it('关闭：先淡出（最后一帧渐隐）再摘画布，循环当场就停', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const wrapper = mount(NeumorphismCard, { props: { motion: true } })
+    await nextTick()
+    driveFrame()
+
+    await wrapper.setProps({ motion: false })
+    await nextTick()
+    // 不是「关灯」：画布还在、挂着淡出态，定位上下文（类）也还没撤
+    expect(wrapper.find('.nm-card__motion').exists()).toBe(true)
+    expect(wrapper.find('.nm-card__motion--fading').exists()).toBe(true)
+    expect(wrapper.classes()).toContain('nm-card--motion')
+    // 绘制循环是立刻停的，只有元素退场被推迟
+    expect(rafQueue).toHaveLength(0)
+
+    vi.advanceTimersByTime(600)
+    await nextTick()
+    expect(wrapper.find('.nm-card__motion').exists()).toBe(false)
+    expect(wrapper.classes()).not.toContain('nm-card--motion')
+    wrapper.unmount()
+  })
+
+  it('淡出期间重新开启：原地接回同一个画布，不会被摘掉重建', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const wrapper = mount(NeumorphismCard, { props: { motion: true } })
+    await nextTick()
+    const canvas = wrapper.find('.nm-card__motion').element
+
+    await wrapper.setProps({ motion: false })
+    await nextTick()
+    expect(wrapper.find('.nm-card__motion--fading').exists()).toBe(true)
+
+    // 淡到一半又点开
+    vi.advanceTimersByTime(200)
+    await wrapper.setProps({ motion: true })
+    await nextTick()
+    expect(wrapper.find('.nm-card__motion--fading').exists()).toBe(false)
+    expect(wrapper.find('.nm-card__motion').element).toBe(canvas)
+
+    // 原先那个「摘元素」的定时器必须已经作废，否则会画着画着把画布抽走
+    vi.advanceTimersByTime(1200)
+    await nextTick()
+    expect(wrapper.find('.nm-card__motion').exists()).toBe(true)
+    wrapper.unmount()
   })
 })

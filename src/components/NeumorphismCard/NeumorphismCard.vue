@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useNeumorphismSetup } from '@/extensions/createComponent'
+import { useCardAsciiMotion } from '@/composables/useCardAsciiMotion'
 import { glassClassNames, normalizeGlass, type GlassVariant } from '@/utils/glass'
 import { squircleClipPath } from '@/utils/squircle'
 
@@ -14,6 +15,23 @@ export type CardDepth = 'shallow' | 'medium' | 'deep' | 'very-deep'
  * （档位定阴影方向、`|elevation|` 定强度）。
  */
 export type CardGlass = GlassVariant
+
+/**
+ * 卡面动态效果。
+ *
+ * 目前只有一种：`'ascii'` —— 彩色 ASCII 字符波，用字形疏密表达亮度，作为**背景**
+ * 铺在内容之下（见 `useCardAsciiMotion`）。`true` 是它的简写。
+ *
+ * 刻意不做成开放字符串：每种效果都要自带一套调度、降级与配色，松散的字符串
+ * 会让「传错了但没报错、只是什么都不显示」变成常态，所以类型收窄到枚举。
+ */
+export type CardMotion = 'ascii'
+
+/** `true` 归一为 `'ascii'`；未开 / 非法值一律当关闭 */
+function normalizeMotion(value: boolean | CardMotion | undefined): CardMotion | false {
+  if (value === true) return 'ascii'
+  return value === 'ascii' ? 'ascii' : false
+}
 
 /**
  * Card elevation — unified step-height model:
@@ -90,6 +108,13 @@ export interface NeumorphismCardProps {
    * 由消费方用 `sampleCornerOffset()` 算好后传进来。
    */
   clipPath?: string
+  /**
+   * 卡面动态效果：`'ascii'`（或简写 `true`）= 彩色 ASCII 字符波底纹。
+   *
+   * 铺在内容**之下**、`pointer-events: none`，不拦截任何交互；指针划过会带起
+   * 涟漪。`prefers-reduced-motion: reduce` 时自动降级成一张静止画面。
+   */
+  motion?: boolean | CardMotion
 }
 
 /**
@@ -118,6 +143,8 @@ const props = withDefaults(defineProps<NeumorphismCardProps>(), {
   glass: undefined,
   squircle: false,
   clipPath: undefined,
+  // 动态效果默认关：它是纯装饰，默认开等于给每一张卡加一层 canvas 与一条 rAF
+  motion: false,
 })
 
 const { config, resolveProp } = useNeumorphismSetup()
@@ -161,6 +188,61 @@ const rootRef = ref<HTMLElement | null>(null)
 /** 实测盒尺寸 + 生效圆角（圆角的取法见 measure） */
 const box = ref({ width: 0, height: 0, radius: 0 })
 
+// ============================================================
+//  卡面动态效果（可选）
+// ============================================================
+
+const resolvedMotion = computed(() => normalizeMotion(props.motion))
+const motionEnabled = computed(() => resolvedMotion.value !== false)
+const motionRef = ref<HTMLCanvasElement | null>(null)
+
+/** 淡出时长（ms）。**必须与样式里 `.nm-card__motion` 的 transition 时长一致**。 */
+const MOTION_FADE_MS = 480
+
+/**
+ * canvas 的挂载 / 淡出，与 `motionEnabled` 分开两层。
+ *
+ * 让 `v-if` 直连开关会把收场做成「关灯」：波还在动，画布一帧之内消失。这里多留一档
+ * ——关闭时先把画布淡出（内容停在最后一帧），淡完再摘元素；淡出期间重新开启就原地接回。
+ * reduced-motion 下样式把过渡压成 0，等价于立即消失，正是该场景要的。
+ */
+const motionVisible = ref(false)
+const motionFading = ref(false)
+let motionFadeTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(
+  motionEnabled,
+  on => {
+    if (motionFadeTimer !== undefined) {
+      clearTimeout(motionFadeTimer)
+      motionFadeTimer = undefined
+    }
+    if (on) {
+      motionVisible.value = true
+      motionFading.value = false
+      return
+    }
+    if (!motionVisible.value) return
+    motionFading.value = true
+    motionFadeTimer = setTimeout(() => {
+      motionVisible.value = false
+      motionFading.value = false
+      motionFadeTimer = undefined
+    }, MOTION_FADE_MS)
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  if (motionFadeTimer !== undefined) {
+    clearTimeout(motionFadeTimer)
+    motionFadeTimer = undefined
+  }
+})
+
+// 渲染循环整个交给组合式函数：这里只负责「开关」与「往哪儿画」，
+// 调度（rAF / 视口 / 尺寸 / 主题 / 降级）都是它自己的事，组件不再长第二套。
+useCardAsciiMotion({ canvas: motionRef, host: rootRef, active: motionEnabled })
 const squircleEnabled = computed(() => props.squircle !== false && props.squircle !== undefined)
 
 /**
@@ -277,12 +359,21 @@ const classList = computed(() => [
     'nm-card--hover-bulge': resolvedHoverable.value === true || resolvedHoverable.value === 'bulge',
     'nm-card--hover-sink': resolvedHoverable.value === 'sink',
     'nm-card--clipped': !!clipValue.value,
+    // 用 motionVisible：淡出期间画布还在 DOM 里，定位上下文不能先撤（否则画布会跑位）
+    'nm-card--motion': motionVisible.value,
   },
 ])
 </script>
 
 <template>
   <div ref="rootRef" :class="classList" :style="rootStyle">
+    <canvas
+      v-if="motionVisible"
+      ref="motionRef"
+      class="nm-card__motion"
+      :class="{ 'nm-card__motion--fading': motionFading }"
+      aria-hidden="true"
+    />
     <div v-if="$slots.header" class="nm-card__header">
       <slot name="header" />
     </div>
@@ -737,6 +828,45 @@ $elevation-shadows: (
   }
 }
 
+// ============================================================
+//  Motion：ASCII 字符波（可选动态底纹）
+//
+//  这张卡是「容器 + 表面」两层：canvas 铺满整张卡（含 header / footer），
+//  内容整体抬到它上面一层。字符波是**表面纹理**，不是前景装饰 ——
+//  压在文字上面会直接吃掉可读性，所以 z-order 必须写死在这里，
+//  不能指望消费方各自去抬 z-index。
+//
+//  `position: relative` 只在开启时加：卡片默认不建立定位上下文，
+//  凭空给所有卡片加一个会让「消费方依赖更远祖先定位」的绝对定位元素错位。
+// ============================================================
+.nm-card--motion {
+  position: relative;
+  isolation: isolate;
+
+  > .nm-card__header,
+  > .nm-card__body,
+  > .nm-card__footer {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+.nm-card__motion {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  /* 尺寸交给卡片，canvas 的后备缓冲区大小由组件按 DPR 设定（属性，不是 CSS） */
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  /* 与组件里的 MOTION_FADE_MS 同值：关闭时先把最后一帧淡出，再摘元素（见脚本注释） */
+  transition: opacity 0.48s ease;
+}
+
+.nm-card__motion--fading {
+  opacity: 0;
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
