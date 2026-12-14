@@ -66,11 +66,36 @@ const { isMobile } = useTouchDevice()
 const collapsed = ref(props.defaultCollapsed)
 const mobileDrawerOpen = ref(false)
 
+/**
+ * 侧栏是否处于「折叠」形态 —— 这个值最后会作为 **`#sider` 插槽的 `collapsed`**
+ * 交给消费者，消费者普遍写成 `v-if="!collapsed"`（折叠时不渲染导航内容）。
+ *
+ * ## 窄屏必须改成「抽屉是否关闭」，不能恒为 true（2026-11 修复）
+ *
+ * 窄屏下侧栏不是"变窄 64px 的常驻列"，而是 `position: fixed` 的**抽屉**：
+ * 关上时在屏幕外，拉开时是完整的 280px。也就是说它**从来不是折叠形态**。
+ * 旧实现写 `if (isMobile) return true`，于是：
+ *
+ *   `抽屉打开（视觉上 280px 满宽）` → 插槽收到 `collapsed: true`
+ *   → 消费者 `v-if="!collapsed"` 为假 → **抽屉拉开后里面是空的**
+ *
+ * 示例站的「组件总览 / 文档组件」两页正好是 `:show-header="false"`，实测
+ * `document.querySelectorAll('.sider-nav .nav-link').length === 0` —— 手机上
+ * 整站导航消失。改成 `!mobileDrawerOpen`：关着=折叠（无内容可看，与旧行为
+ * 等价），拉开=不折叠（导航渲染出来）。
+ */
 const effectiveCollapsed = computed(() => {
-  if (resolvedMobileAutoCollapse.value && isMobile.value) return true
+  if (resolvedMobileAutoCollapse.value && isMobile.value) return !mobileDrawerOpen.value
   return collapsed.value
 })
 
+/**
+ * 抽屉/侧栏的开关。
+ *
+ * 窄屏走抽屉，桌面走折叠 —— 两条路径语义不同但入口应该一致，所以对外只暴露
+ * 一个 `toggleCollapse`。`show-header=false` 的页面拿不到 header 里的按钮，
+ * 需要经 `defineExpose` 自己触发（见下方）。
+ */
 function toggleCollapse() {
   if (isMobile.value) {
     mobileDrawerOpen.value = !mobileDrawerOpen.value
@@ -80,10 +105,18 @@ function toggleCollapse() {
   }
 }
 
+/** 显式开/关抽屉（窄屏）。桌面下是空操作 —— 抽屉概念不存在。 */
+function openDrawer() {
+  if (isMobile.value) mobileDrawerOpen.value = true
+}
+function closeDrawer() {
+  mobileDrawerOpen.value = false
+}
+
 const { t } = useLocale()
 
 function closeMobileDrawer() {
-  mobileDrawerOpen.value = false
+  closeDrawer()
 }
 
 function handleContentClick() {
@@ -107,6 +140,26 @@ const siderStyle = computed(() => ({
     ? `${resolvedCollapsedWidth.value}px`
     : `${resolvedSiderWidth.value}px`,
 }))
+
+/**
+ * 对外暴露抽屉控制（2026-11）。
+ *
+ * 为什么必须暴露：抽屉开关的**唯一**入口是 header 里的折叠按钮，而
+ * `show-header={false}` 的页面（示例站的组件总览 / 文档组件就是）根本没有
+ * header —— 于是窄屏上 `mobileDrawerOpen` 永远不可能变 true，整站导航
+ * 在手机上不可达。这类页面需要一个自己的入口（浮动「目录」按钮、顶栏汉堡…），
+ * 让它能命令这个 Layout。
+ *
+ * 用 ref 而不是只暴露函数：调用方通常要按 `drawerOpen` 渲染遮罩文案/
+ * aria-expanded。
+ */
+defineExpose({
+  toggleCollapse,
+  openDrawer,
+  closeDrawer,
+  drawerOpen: mobileDrawerOpen,
+  collapsed: effectiveCollapsed,
+})
 </script>
 
 <template>
@@ -174,6 +227,7 @@ const siderStyle = computed(() => ({
           'nm-layout__sider--open': mobileDrawerOpen,
         }"
         :style="!isMobile ? siderStyle : undefined"
+        :aria-hidden="isMobile ? !mobileDrawerOpen : undefined"
       >
         <div class="nm-layout__sider-inner">
           <slot name="sider" :collapsed="effectiveCollapsed" />
@@ -355,13 +409,28 @@ const siderStyle = computed(() => ({
     width: 280px;
     max-width: 85vw;
     z-index: var(--nm-z-dropdown);
-    height: 100%;
+    /* dvh：iOS 地址栏收起/展开时 100vh 会比可见区高一个工具条，
+       抽屉底部的最后几项会藏到工具栏后面。两行写法，旧浏览器落到 vh。 */
+    height: 100vh;
+    height: 100dvh;
     transform: translateX(-100%);
-    transition: transform 0.4s $nm-ease-spring;
+    /* 关着的时候必须 `visibility: hidden`（2026-11）：
+       只靠 translateX(-100%) 移出屏幕，元素**仍在 tab 序与命中测试里** ——
+       键盘 Tab 会跳进看不见的抽屉，读屏也会念它。transition 里带上
+       visibility 并给它一个与滑出等长的延迟，滑出动画仍然播完。 */
+    visibility: hidden;
+    transition:
+      transform 0.4s $nm-ease-spring,
+      visibility 0s linear 0.4s;
     box-shadow: 8px 0 24px var(--nm-shadow-dark);
 
     &.nm-layout__sider--open {
       transform: translateX(0);
+      visibility: visible;
+      /* 打开时立刻可见（延迟 0），否则滑入过程是隐形的 */
+      transition:
+        transform 0.4s $nm-ease-spring,
+        visibility 0s linear 0s;
     }
   }
 }
