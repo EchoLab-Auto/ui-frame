@@ -42,11 +42,23 @@ describe('NeumorphismScrollbar', () => {
 
   it('dots variant builds overlay wrapper inside target', () => {
     document.body.innerHTML = '<div id="sb-dots"></div>'
+    const el = document.querySelector('#sb-dots') as HTMLElement
+    // 容器必须"真的能滚"才会挂覆盖层（见 useScrollbar 的 wantsOverlay）
+    mockGeometry(el, 400, 2000)
     mount(NeumorphismScrollbar, {
       props: { variant: 'dots', target: '#sb-dots' },
     })
-    const el = document.querySelector('#sb-dots')!
     expect(el.children.length).toBeGreaterThan(0)
+  })
+
+  it('dots variant skips non-scrollable target (no gradient explosion)', () => {
+    document.body.innerHTML = '<div id="sb-dots-static"></div>'
+    const el = document.querySelector('#sb-dots-static') as HTMLElement
+    // 内容与容器一样高 = 不滚。窄屏下这会是「clientHeight = 整篇文档高度」，
+    // 若仍去画点阵就会生成每像素一条渐变（实测卡死 renderer）。
+    mockGeometry(el, 800, 800)
+    mount(NeumorphismScrollbar, { props: { variant: 'dots', target: '#sb-dots-static' } })
+    expect(el.children.length).toBe(0)
   })
 
   it('dots paints on first mount (no scroll needed)', async () => {

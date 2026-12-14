@@ -66,6 +66,8 @@ group: 使用
 
 - 向 `<head>` 注入按选择器命名的隐藏样式（`scrollbar-width:none` + `::-webkit-scrollbar{display:none}`），卸载时移除
 - 在目标容器首位插入零高度 sticky 包裹层，覆盖层 `pointer-events: none`，不干扰内容交互
+- **目标容器自己不滚（`scrollHeight <= clientHeight`）时不挂覆盖层**：游标恒在顶端没有信息量，而窄屏下 `clientHeight` 会等于整篇文档高度（Layout 在移动端改为整页滚动），点阵按「每像素一条 `radial-gradient`」生成会直接把渲染进程卡死。判定在 `startOverlay` 入口做一次，并挂 `resize` 重试 —— 断点切换后容器可能重新变成可滚
+- **点阵画布高度封顶 1200px**：极端容器高度下点阵只铺到 1200px，游标仍随滚动移动
 - **dots**：滚动时以「滚动进度 → 游标 y → 每行点的高斯权重」重算多层 `radial-gradient` 背景，`sigma` 越大强调色晕染越宽
 - **glow**：滚动进度直接映射为辉光块的 `translateY`，尺寸变化时重新定位
 - 颜色解析：`#rgb` / `#rrggbb` / `rgb(r,g,b)` 统一归一为 `"r,g,b"`；未传色值时读 CSS 变量，主题切换自然跟随

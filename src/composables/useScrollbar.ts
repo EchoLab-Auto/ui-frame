@@ -91,6 +91,49 @@ export function useScrollbar(opts: UseScrollbarOptions): UseScrollbarReturn {
   let glowEl: HTMLDivElement | null = null
   let styleId: string | null = null
   let resizeObserver: ResizeObserver | null = null
+  /**
+   * 「容器暂时不可滚 → 只挂一个重试」的句柄。
+   *
+   * 断点切换（手机横屏 / 转回桌面）会让 `.nm-layout__content` 在
+   * `overflow: visible` 与 `auto` 之间来回切，可滚与否跟着变。
+   * 组件只在 `onMounted` 调一次 `start()`，没有这个重试的话，
+   * 一次「不可滚」判定会让点阵**永久消失**。
+   */
+  let retryHandler: (() => void) | null = null
+
+  /**
+   * dots 覆盖层的像素高度上限。
+   *
+   * ## 为什么必须有上限（2026-11，示例站在手机上卡死的根因）
+   *
+   * `bgImage` 的算法是「每 5px 一行 × 每行 5 个点」，也就是**每个 CSS 像素
+   * 生成一条 `radial-gradient`**。而 `overlayH` 取自 `el.clientHeight`。
+   *
+   * 桌面没问题：滚动容器是固定高（`100vh` 的 `.nm-layout__content`），
+   * clientHeight ≈ 800 → 800 条渐变，浏览器还能忍。
+   *
+   * 移动端就炸了：`NeumorphismLayout` 在窄屏把 `.nm-layout__content` 改成
+   * `overflow-y: visible`（整页滚动而不是容器内滚动，这个设计是对的），
+   * 于是 **clientHeight 等于整篇文档高度** —— 示例站「组件总览」实测数万
+   * 像素，等于要求浏览器解析数万条渐变层。实测表现不是"慢"，是
+   * **renderer 直接卡死**：CDP 全部超时、标签页无响应、只能强杀。
+   *
+   * 1200 是「够长但无害」的折中：超出的部分点阵停在 1200px 处，游标
+   * 仍会随滚动移动（只是不再往下铺）。真正该做的是**不给不滚动的容器
+   * 挂点阵**，见 `wantsOverlay()`。
+   */
+  const MAX_DOTS_HEIGHT = 1200
+
+  /**
+   * 目标容器**是否值得**挂覆盖层。
+   *
+   * 判据是「它自己能不能滚」：`scrollHeight > clientHeight + 1`。
+   * 不能滚的容器上挂点阵既没有意义（游标恒在顶端），又会因为
+   * clientHeight = 内容全高而触发上面那个梯度爆炸。
+   */
+  function wantsOverlay(node: HTMLElement): boolean {
+    return node.scrollHeight > node.clientHeight + 1
+  }
 
   // ---- 颜色解析：空串 = 从 CSS 变量读取（token 驱动，主题跟随）；prop 仅作可选覆盖 ----
   /** 把 #rgb/#rrggbb/rgb(r,g,b) 归一为 "r,g,b"；无法解析时返回 fallback */
@@ -160,7 +203,9 @@ export function useScrollbar(opts: UseScrollbarOptions): UseScrollbarReturn {
       positionGlow()
       return
     }
-    overlayH.value = el.clientHeight
+    // 封顶见 MAX_DOTS_HEIGHT：不封顶时 clientHeight = 整篇文档高度（窄屏
+    // 下容器不再自己滚），点阵会生成数万条渐变把 renderer 卡死。
+    overlayH.value = Math.min(el.clientHeight, MAX_DOTS_HEIGHT)
     if (overlayEl) overlayEl.style.height = `${overlayH.value}px`
   }
 
@@ -208,10 +253,33 @@ export function useScrollbar(opts: UseScrollbarOptions): UseScrollbarReturn {
     }
   }
 
+  function removeRetry() {
+    if (retryHandler) {
+      window.removeEventListener('resize', retryHandler)
+      retryHandler = null
+    }
+  }
+
   function startOverlay(kind: 'dots' | 'glow') {
     if (!target.value) return
     el = document.querySelector(target.value)
     if (!el) return
+    // 容器自己不滚 → 覆盖层没有意义，且窄屏下会把 clientHeight 当内容高度用
+    // （点阵会生成数万条渐变，实测直接卡死 renderer）。
+    // 不彻底放弃：挂一个 resize 重试，断点切换/旋转后容器可能重新变成可滚。
+    if (!wantsOverlay(el)) {
+      const node = el
+      if (!retryHandler) {
+        retryHandler = () => {
+          if (!wantsOverlay(node)) return
+          removeRetry()
+          startOverlay(kind)
+        }
+        window.addEventListener('resize', retryHandler, { passive: true })
+      }
+      el = null
+      return
+    }
     el.addEventListener('scroll', onScroll, { passive: true })
     injectHider(target.value)
     window.addEventListener('resize', onResize, { passive: true })
@@ -262,6 +330,7 @@ export function useScrollbar(opts: UseScrollbarOptions): UseScrollbarReturn {
   }
 
   function stopOverlay() {
+    removeRetry()
     if (el) el.removeEventListener('scroll', onScroll)
     window.removeEventListener('resize', onResize)
     resizeObserver?.disconnect()

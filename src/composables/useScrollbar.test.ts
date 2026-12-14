@@ -13,9 +13,29 @@ function makeOptions(overrides: Record<string, unknown> = {}) {
   }
 }
 
+/**
+ * 造一个**真的能滚**的容器。
+ *
+ * 2026-11 起 `useScrollbar` 只在「容器自己可滚」（`scrollHeight > clientHeight`）
+ * 时才挂 dots/glow 覆盖层 —— 不滚的容器上挂点阵既无意义（游标恒在顶端），
+ * 又会在窄屏把 clientHeight（= 整篇文档高度）当画布高度，生成每个像素一条
+ * 渐变，直接把 renderer 卡死。happy-dom 不做布局，两个值必须显式 mock，
+ * 所以夹具要写成"内容比容器高"。
+ */
+function makeScrollBox(id = 'scroll-box', clientHeight = 100, scrollHeight = 1000) {
+  const el = document.createElement('div')
+  el.id = id
+  el.style.overflow = 'auto'
+  Object.defineProperty(el, 'clientHeight', { value: clientHeight, configurable: true })
+  Object.defineProperty(el, 'scrollHeight', { value: scrollHeight, configurable: true })
+  document.body.appendChild(el)
+  return el
+}
+
 describe('useScrollbar', () => {
   beforeEach(() => {
-    document.body.innerHTML = '<div id="scroll-box" style="height:100px;overflow:auto"></div>'
+    document.body.innerHTML = ''
+    makeScrollBox()
   })
 
   it('CSS 类变体：start 为目标元素添加类,stop 移除', () => {
@@ -67,6 +87,36 @@ describe('useScrollbar', () => {
     expect(glow).not.toBeNull()
     expect(glow.style.backgroundImage).toContain('radial-gradient')
     expect(glow.style.backgroundImage.replace(/\s/g, '')).toContain('205,250,78')
+    stop()
+  })
+
+  /**
+   * 2026-11 回归：容器不可滚 → **不建覆盖层**。
+   *
+   * 现场：示例站窄屏下 `.nm-layout__content` 是 `overflow-y: visible`
+   * （整页滚动，设计如此），clientHeight 等于整篇文档高度。dots 的算法是
+   * 「每 5px 一行 × 每行 5 点」，也就是**每个 CSS 像素一条 radial-gradient**
+   * —— 数万条渐变直接把 renderer 卡死（CDP 全部超时、标签页无响应）。
+   */
+  it('容器不可滚时不建 dots 覆盖层（防止渐变爆炸卡死 renderer）', () => {
+    document.body.innerHTML = ''
+    const el = makeScrollBox('scroll-box', 800, 800) // 内容高度 == 容器高度
+    const { start, stop } = useScrollbar(makeOptions({ variant: ref('dots' as const) }))
+    start()
+    expect(el.children.length, '不滚的容器不该有覆盖层').toBe(0)
+    expect(document.getElementById('nm-sb-hide--scroll-box')).toBeNull()
+    stop()
+  })
+
+  it('dots 覆盖层高度有上限（不随容器高度无限增长）', () => {
+    document.body.innerHTML = ''
+    // 模拟"窄屏下 clientHeight = 整篇文档高度"的极端值
+    const el = makeScrollBox('scroll-box', 30000, 30000)
+    // 强行让它看起来可滚（scrollHeight 更大），但 clientHeight 极大
+    Object.defineProperty(el, 'scrollHeight', { value: 40000, configurable: true })
+    const { start, overlayH, stop } = useScrollbar(makeOptions({ variant: ref('dots' as const) }))
+    start()
+    expect(overlayH.value, 'clamp 到 1200，不是 30000').toBe(1200)
     stop()
   })
 
