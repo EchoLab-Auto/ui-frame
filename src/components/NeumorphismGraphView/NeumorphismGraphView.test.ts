@@ -258,4 +258,60 @@ describe('NeumorphismGraphView', () => {
       expect(mountGraph({ showLabels: mode }).find('canvas').exists()).toBe(true)
     }
   })
+
+  it('容器尺寸变化后自动重新适应（autoFit，用户没动过视图）', async () => {
+    // ResizeObserver 默认 mock 不收回调 —— 这里换一个能触发的
+    let resizeCb: (() => void) | null = null
+    class CapturingResizeObserver {
+      constructor(cb: () => void) {
+        resizeCb = cb
+      }
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+    }
+    globalThis.ResizeObserver = CapturingResizeObserver as unknown as typeof ResizeObserver
+
+    const wrapper = mountGraph({ autoFit: true })
+    const vm = wrapper.vm as unknown as { getZoom: () => number }
+    const before = vm.getZoom()
+    expect(resizeCb).not.toBeNull()
+
+    // 容器变矮：不重新取景的话图会越出容器（实测 520→300 被裁 156px）
+    stubLayoutBox(800, 260)
+    resizeCb!()
+    await wrapper.vm.$nextTick()
+    expect(vm.getZoom()).toBeLessThan(before)
+  })
+
+  it('用户手动缩放之后，容器变化不再把视图弹回全景', async () => {
+    let resizeCb: (() => void) | null = null
+    class CapturingResizeObserver {
+      constructor(cb: () => void) {
+        resizeCb = cb
+      }
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+    }
+    globalThis.ResizeObserver = CapturingResizeObserver as unknown as typeof ResizeObserver
+
+    const wrapper = mountGraph({ autoFit: true })
+    const vm = wrapper.vm as unknown as { getZoom: () => number; zoomIn: () => void }
+    vm.zoomIn()
+    await wrapper.vm.$nextTick()
+    const zoomed = vm.getZoom()
+
+    stubLayoutBox(800, 260)
+    resizeCb!()
+    await wrapper.vm.$nextTick()
+    expect(vm.getZoom()).toBeCloseTo(zoomed) // 没有因为 resize 被改回 fit
+  })
+
+  it('窄容器（<480）给根节点加 compact 类：图例改到左上角，不再压住缩放控件', async () => {
+    stubLayoutBox(360, 480)
+    const wrapper = mountGraph({ showLegend: true })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.nm-graph').classes()).toContain('nm-graph--compact')
+  })
 })

@@ -6,14 +6,18 @@ import NeumorphismIcon from '@/components/NeumorphismIcon/NeumorphismIcon.vue'
 import { ForceLayout } from './forceLayout'
 import type { ForceSettings, SimNode } from './forceLayout'
 import {
+  LABEL_GAP,
+  LABEL_HEIGHT,
   boundsOf,
   clampScale,
   fitTransform,
+  placeLabel,
+  rightLabelBox,
   screenToWorld,
   worldToScreen,
   zoomAt,
 } from './graphMath'
-import type { Point } from './graphMath'
+import type { LabelBox, LabelCircle, Point } from './graphMath'
 import type { GraphLabelMode, GraphLink, GraphNode, GraphView } from './types'
 
 export interface NeumorphismGraphViewProps {
@@ -136,8 +140,17 @@ const MIN_SCALE = 0.15
 const MAX_SCALE = 4
 /** 自适应视图时的屏幕留白（CSS 像素） */
 const FIT_PADDING = 48
-/** auto 模式下标签显现的缩放阈值 */
+/** auto 模式下标签完全显现的缩放阈值 */
 const LABEL_ZOOM = 0.85
+/**
+ * auto 模式下标签**开始**淡入的缩放（到 LABEL_ZOOM 完全显示）。
+ *
+ * 文档写的是「标签按缩放级别渐显」，旧实现却是 `scale >= LABEL_ZOOM` 的硬阈值
+ * —— 29 个标签在同一帧里一起蹦出来。改成在 [LABEL_FADE_START, LABEL_ZOOM] 线性淡入。
+ */
+const LABEL_FADE_START = LABEL_ZOOM * 0.78
+/** 标签避让的节点数上限（O(n²) 代价，超过就退回固定右侧） */
+const LABEL_AVOID_LIMIT = 200
 /** 命中测试容差（屏幕像素，随缩放折算到世界坐标） */
 const HIT_SLOP = 6
 /** 指针移动超过该距离才算拖拽，否则按点击处理 */
@@ -181,6 +194,14 @@ let layout: ForceLayout | null = null
 const heightStyle = computed(() =>
   typeof props.height === 'number' ? `${props.height}px` : props.height
 )
+
+/**
+ * 窄容器（< 480px）：图例与缩放控件会互相压住 —— 实测 390 宽时图例 x 76..254、
+ * 控件 x 135..314，重叠 119px（两者都是绝对定位在底部）。窄容器把图例挪到
+ * 左上角（控件仍在右下角，二者不相交）。
+ */
+const COMPACT_WIDTH = 480
+const isCompact = computed(() => viewport.value.width > 0 && viewport.value.width < COMPACT_WIDTH)
 
 const nodeMetaById = computed(() => new Map(props.nodes.map(n => [n.id, n])))
 
@@ -294,7 +315,33 @@ function fit(): void {
   // 留出节点半径，避免边缘节点被容器裁掉
   const maxRadius = layout.nodes.reduce((max, node) => Math.max(max, node.radius), 0)
   const bounds = boundsOf(points, maxRadius)
-  view.value = fitTransform(bounds, { width, height }, FIT_PADDING, MIN_SCALE, MAX_SCALE)
+  let next = fitTransform(bounds, { width, height }, FIT_PADDING, MIN_SCALE, MAX_SCALE)
+
+  // 标签恒在节点右侧（+LABEL_GAP）——只按节点圆取景，最右一列的标签会被裁掉。
+  // 但只有**真的会被裁**时才把标签宽度算进去：无脑加宽会把本来高度受限的取景
+  // 挤成宽度受限，图白白小一圈（实测 675×520：1.197 → 1.139，垂直还多出 55px
+  // 空白）。窄容器里 fit 出的 scale 常在渐显阈值以下（标签根本不画）同理跳过。
+  if (labelRamp(next.scale) > 0) {
+    const ctx = canvasRef.value?.getContext('2d')
+    if (ctx) {
+      ctx.font = LABEL_FONT
+      let widest = 0
+      let clipped = false
+      for (const node of layout.nodes) {
+        const text = labelByNodeId.value.get(node.id) ?? node.id
+        const labelWidth = measureLabel(ctx, text)
+        widest = Math.max(widest, labelWidth)
+        const right = (node.x + node.radius) * next.scale + next.tx + LABEL_GAP + labelWidth
+        if (right > width - 2) clipped = true
+      }
+      if (clipped && widest > 0) {
+        bounds.maxX += widest + LABEL_GAP
+        next = fitTransform(bounds, { width, height }, FIT_PADDING, MIN_SCALE, MAX_SCALE)
+      }
+    }
+  }
+  view.value = next
+  viewTouched = false
   emit('zoom-change', view.value.scale)
   requestDraw()
 }
@@ -302,6 +349,7 @@ function fit(): void {
 function zoomBy(factor: number, anchor?: Point): void {
   const { width, height } = viewport.value
   const point = anchor ?? { x: width / 2, y: height / 2 }
+  viewTouched = true
   applyView(zoomAt(view.value, factor, point, MIN_SCALE, MAX_SCALE))
 }
 
@@ -318,6 +366,7 @@ function focusNode(id: string): void {
   if (!node || !layout) return
   const { width, height } = viewport.value
   const scale = Math.max(view.value.scale, 1)
+  viewTouched = true
   view.value = { scale, tx: width / 2 - node.x * scale, ty: height / 2 - node.y * scale }
   emit('zoom-change', view.value.scale)
   requestDraw()
@@ -341,6 +390,15 @@ function resetLayout(): void {
 
 let rafId = 0
 let settledEmitted = false
+
+/**
+ * 用户是否手动动过视图（缩放 / 平移 / 聚焦节点）。
+ *
+ * 自动适应视图（autoFit）只在「没人动过」时跟着容器尺寸走 —— 否则用户刚放大
+ * 看某个节点，窗口一抖就把他弹回全景。`fit()` 与数据变化会把它清掉：那是
+ * 「回到默认取景」的时刻。
+ */
+let viewTouched = false
 
 function requestDraw(): void {
   startLoop()
@@ -393,8 +451,8 @@ function draw(): void {
   const activeId = hoveredId.value ?? selectedId.value
   const activeSet =
     activeId && resolvedHighlightNeighbors.value ? layout.neighborsOf(activeId) : null
-  const mode = resolvedShowLabels.value
-  const showAllLabels = mode === 'always' || (mode === 'auto' && current.scale >= LABEL_ZOOM)
+  // 标签可见度：0 = 不画，1 = 全显；auto 模式在 [LABEL_FADE_START, LABEL_ZOOM] 线性淡入
+  const ramp = labelRamp(current.scale)
 
   const onScreen = (p: Point, margin = 40): boolean =>
     p.x >= -margin && p.x <= width + margin && p.y >= -margin && p.y <= height + margin
@@ -412,7 +470,8 @@ function draw(): void {
     const insideActiveSet = activeSet !== null && activeSet.has(a.id) && activeSet.has(b.id)
 
     let stroke = colors.text
-    let alpha = 0.16
+    // 0.16 在浅色主题下几乎看不见（#666 @16% on #e0e0e0 → #cc，差 20/255）→ 0.26
+    let alpha = 0.26
     let lineWidth = 1
     if (touchesActive) {
       stroke = colors.accent
@@ -436,6 +495,9 @@ function draw(): void {
   }
 
   // ---- 节点 ----
+  // 节点的屏幕圆先收集起来：标签要避让它们（见下），所以标签必须等节点
+  // 全部画完再单独走一遍。
+  const circles: LabelCircle[] = []
   for (const node of layout.nodes) {
     const p = worldToScreen(node, current)
     const radius = Math.max(1.5, node.radius * current.scale)
@@ -468,23 +530,85 @@ function draw(): void {
       ctx.stroke()
     }
 
-    // ---- 标签 ----
-    const labelVisible = showAllLabels || (activeSet !== null && activeSet.has(node.id))
-    if (!labelVisible) continue
-    const label = labelByNodeId.value.get(node.id) ?? node.id
+    circles.push({ id: node.id, x: p.x, y: p.y, r: radius })
+  }
+
+  // ---- 标签 ----
+  // 单独一遍：避让要看得到**全部**节点的位置（边画边排时，靠前的标签看不到
+  // 后面节点的圆）。候选位依次 右 → 左 → 下 → 上，与已放标签或别的节点圆
+  // 相撞就换下一个；全撞就退回原来的"右侧"。
+  if (ramp > 0 || activeSet !== null) {
     ctx.font = LABEL_FONT
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
-    // 用背景色描边做出"光晕底"，标签压在连线上依然可读
-    ctx.globalAlpha = Math.max(alpha, 0.55)
-    ctx.strokeStyle = colors.bg
-    ctx.lineWidth = 3
-    ctx.strokeText(label, p.x + radius + 5, p.y)
-    ctx.fillStyle = isActive ? colors.textStrong : colors.text
-    ctx.fillText(label, p.x + radius + 5, p.y)
+    const placed: LabelBox[] = []
+    const avoid = layout.nodes.length <= LABEL_AVOID_LIMIT
+    for (const node of layout.nodes) {
+      const p = worldToScreen(node, current)
+      const radius = Math.max(1.5, node.radius * current.scale)
+      if (!onScreen(p, radius + 60)) continue
+
+      const isActive = node.id === activeId
+      const highlighted = activeSet ? activeSet.has(node.id) : true
+      const alpha = activeSet ? (highlighted ? 1 : 0.14) : 1
+      const hasActiveLabel = activeSet !== null && activeSet.has(node.id)
+      // 悬停/选中的那一圈邻居标签始终全亮；其余按 ramp 淡入
+      const labelAlpha = Math.max(alpha, 0.55) * (hasActiveLabel ? 1 : ramp)
+      if (labelAlpha <= 0.01) continue
+
+      const label = labelByNodeId.value.get(node.id) ?? node.id
+      const width = measureLabel(ctx, label)
+      const box = avoid
+        ? placeLabel(p, radius, width, node.id, circles, placed)
+        : rightLabelBox(p, radius, width)
+      placed.push(box)
+
+      ctx.globalAlpha = labelAlpha
+      // 用背景色描边做出"光晕底"，标签压在连线上依然可读
+      ctx.strokeStyle = colors.bg
+      ctx.lineWidth = 3
+      ctx.strokeText(label, box.x0, box.y0 + LABEL_HEIGHT / 2)
+      ctx.fillStyle = isActive ? colors.textStrong : colors.text
+      ctx.fillText(label, box.x0, box.y0 + LABEL_HEIGHT / 2)
+    }
   }
 
   ctx.globalAlpha = 1
+}
+
+// ============================================================
+// 标签几何
+// ============================================================
+
+/**
+ * auto 模式下标签的可见度（0~1）。
+ *
+ * 文档写的是「按缩放级别渐显」，旧实现却是 `scale >= LABEL_ZOOM` 的硬阈值：
+ * 一次缩放跨过去，29 个标签在同一帧里一起出现或消失。改成在
+ * [LABEL_FADE_START, LABEL_ZOOM] 之间线性淡入，到阈值处恰好 1。
+ */
+function labelRamp(scale: number): number {
+  const mode = resolvedShowLabels.value
+  if (mode === 'always') return 1
+  if (mode === 'hover') return 0
+  if (scale <= LABEL_FADE_START) return 0
+  if (scale >= LABEL_ZOOM) return 1
+  return (scale - LABEL_FADE_START) / (LABEL_ZOOM - LABEL_FADE_START)
+}
+
+/**
+ * 标签宽度（px）。
+ *
+ * 真机走 `ctx.measureText`；量不到时（happy-dom 的 canvas 桩返回 undefined）
+ * 按「全角 12px、半角 6.5px」估算 —— 让 fit / 避让的代码路径在单测里也跑得通。
+ */
+function measureLabel(ctx: CanvasRenderingContext2D, text: string): number {
+  const metrics = typeof ctx.measureText === 'function' ? ctx.measureText(text) : undefined
+  const width = metrics && typeof metrics.width === 'number' ? metrics.width : NaN
+  if (Number.isFinite(width)) return width
+  let estimate = 0
+  for (const ch of text) estimate += ch.charCodeAt(0) > 127 ? 12 : 6.5
+  return estimate
 }
 
 // ============================================================
@@ -613,6 +737,7 @@ function onPointerMove(event: PointerEvent): void {
     const scale = clampScale(pinchStart.view.scale * factor, MIN_SCALE, MAX_SCALE)
     // 以捏合始视图为基准换算，避免逐帧累积漂移；中点位移自然带来平移
     const ratio = scale / pinchStart.view.scale
+    viewTouched = true
     view.value = {
       scale,
       tx: center.x - (pinchStart.center.x - pinchStart.view.tx) * ratio,
@@ -635,6 +760,7 @@ function onPointerMove(event: PointerEvent): void {
     const dx = point.x - panStart.x
     const dy = point.y - panStart.y
     if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) dragMoved = true
+    viewTouched = true
     view.value = { scale: view.value.scale, tx: panOrigin.x + dx, ty: panOrigin.y + dy }
     requestDraw()
     return
@@ -782,7 +908,11 @@ onMounted(() => {
   if (typeof ResizeObserver !== 'undefined' && rootRef.value) {
     resizeObserver = new ResizeObserver(() => {
       measure()
-      requestDraw()
+      // 容器尺寸变了，取景也得跟着变 —— 否则图会越出容器（实测 height 520→300
+      // 后底部 156px 被裁掉，因为 view 还是按 520 高算的）。
+      // 只在 autoFit 且用户没手动动过视图时才重新适应。
+      if (props.autoFit && !viewTouched) fit()
+      else requestDraw()
     })
     resizeObserver.observe(rootRef.value)
   }
@@ -837,6 +967,13 @@ watch(resolvedNodeRadius, () => {
 
 watch(colorByNodeId, () => requestDraw())
 
+// 标签模式切换会改变「内容占多大」——auto 常显之间切换时，最右一列的标签
+// 可能从有到无 / 从无到有，取景要跟着重算（否则切到常显时标签会出界）。
+watch(resolvedShowLabels, () => {
+  if (props.autoFit) fit()
+  else requestDraw()
+})
+
 defineExpose({
   /** 适应视图：把全部节点装进容器 */
   fit,
@@ -860,7 +997,12 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="rootRef" class="nm-graph" :style="{ height: heightStyle }">
+  <div
+    ref="rootRef"
+    class="nm-graph"
+    :class="{ 'nm-graph--compact': isCompact }"
+    :style="{ height: heightStyle }"
+  >
     <canvas
       ref="canvasRef"
       class="nm-graph__canvas"
@@ -1003,6 +1145,13 @@ defineExpose({
   height: 16px;
   margin: 0 var(--nm-spacing-2xs);
   background-color: var(--nm-border-subtle);
+}
+
+// 窄容器：图例与缩放控件会互相压住（390 宽实测重叠 119px）→ 图例挪到左上角
+.nm-graph--compact .nm-graph__legend {
+  top: var(--nm-spacing-md);
+  bottom: auto;
+  max-width: calc(100% - 2 * var(--nm-spacing-md));
 }
 
 .nm-graph__legend {

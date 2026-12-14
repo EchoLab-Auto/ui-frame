@@ -1,10 +1,16 @@
 import { describe, it, expect } from 'vitest'
 import {
   GOLDEN_ANGLE,
+  LABEL_GAP,
+  LABEL_HEIGHT,
   boundsOf,
+  boxHitsCircle,
+  boxesOverlap,
   clampScale,
   distance,
   fitTransform,
+  placeLabel,
+  rightLabelBox,
   screenToWorld,
   seedPosition,
   worldToScreen,
@@ -150,5 +156,64 @@ describe('graphMath', () => {
     it('measures euclidean distance', () => {
       expect(distance({ x: 0, y: 0 }, { x: 3, y: 4 })).toBe(5)
     })
+  })
+})
+
+describe('placeLabel：标签避让', () => {
+  const me = { x: 100, y: 100 }
+
+  it('没有遮挡时用默认的右侧位（与旧行为一致）', () => {
+    const box = placeLabel(me, 8, 40, 'me', [{ id: 'me', x: 100, y: 100, r: 8 }], [])
+    expect(box).toEqual(rightLabelBox(me, 8, 40))
+    expect(box.x0).toBe(100 + 8 + LABEL_GAP)
+    expect(box.y1 - box.y0).toBe(LABEL_HEIGHT)
+  })
+
+  it('右侧压到别的节点时改放左侧', () => {
+    // 右侧紧挨着一个节点：右侧盒必与它相交
+    const circles = [
+      { id: 'me', x: 100, y: 100, r: 8 },
+      { id: 'other', x: 160, y: 100, r: 10 },
+    ]
+    const box = placeLabel(me, 8, 40, 'me', circles, [])
+    expect(box.x1).toBeLessThan(100) // 去了左边
+    expect(boxesOverlap(box, { x0: 148, y0: 90, x1: 172, y1: 110 })).toBe(false)
+  })
+
+  it('左右都被占就放到下方 / 上方', () => {
+    const circles = [
+      { id: 'me', x: 100, y: 100, r: 8 },
+      { id: 'right', x: 160, y: 100, r: 10 },
+      { id: 'left', x: 40, y: 100, r: 10 },
+    ]
+    const box = placeLabel(me, 8, 40, 'me', circles, [])
+    // 下 / 上 都是居中的：x0 = x − w/2
+    expect(box.x0).toBeCloseTo(100 - 20)
+    expect(box.y0).toBeGreaterThan(100) // 先试下方
+  })
+
+  it('与已放下的标签相交也会换位', () => {
+    const placed = [rightLabelBox(me, 8, 40)]
+    const box = placeLabel(me, 8, 40, 'me', [{ id: 'me', x: 100, y: 100, r: 8 }], placed)
+    expect(boxesOverlap(box, placed[0])).toBe(false)
+  })
+
+  it('四个候选都被占时退回右侧（宁可压住也不消失）', () => {
+    const circles = [
+      { id: 'me', x: 100, y: 100, r: 8 },
+      { id: 'r', x: 160, y: 100, r: 14 },
+      { id: 'l', x: 40, y: 100, r: 14 },
+      { id: 'd', x: 100, y: 132, r: 30 },
+      { id: 'u', x: 100, y: 68, r: 30 },
+    ]
+    const box = placeLabel(me, 8, 40, 'me', circles, [])
+    expect(box).toEqual(rightLabelBox(me, 8, 40))
+  })
+
+  it('boxHitsCircle 按「圆到矩形的最近点」判定', () => {
+    const box = { x0: 0, y0: 0, x1: 10, y1: 10 }
+    expect(boxHitsCircle(box, { id: 'a', x: 5, y: 5, r: 1 })).toBe(true)
+    expect(boxHitsCircle(box, { id: 'a', x: 12, y: 5, r: 1 })).toBe(false)
+    expect(boxHitsCircle(box, { id: 'a', x: 12, y: 5, r: 2.5 })).toBe(true)
   })
 })

@@ -10,13 +10,19 @@ export type { ForceSettings, SetDataOptions, SimLink, SimNode } from './forceLay
 // 视图变换工具（可逆、无 DOM 依赖，便于自定义渲染器复用）
 export {
   GOLDEN_ANGLE,
+  LABEL_GAP,
+  LABEL_HEIGHT,
   boundsOf,
+  boxHitsCircle,
+  boxesOverlap,
   clampScale,
   distance,
   fitTransform,
+  placeLabel,
+  rightLabelBox,
   screenToWorld,
   seedPosition,
   worldToScreen,
   zoomAt,
 } from './graphMath'
-export type { Bounds, Point, Size } from './graphMath'
+export type { Bounds, LabelBox, LabelCircle, Point, Size } from './graphMath'

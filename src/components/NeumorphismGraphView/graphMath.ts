@@ -133,3 +133,87 @@ export function zoomAt(
 export function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
+
+// ============================================================
+// 标签几何（布局避让）
+// ============================================================
+
+/** 屏幕坐标里的矩形（标签盒） */
+export interface LabelBox {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+/** 屏幕坐标里的节点圆（标签要避让的目标） */
+export interface LabelCircle {
+  id: string
+  x: number
+  y: number
+  r: number
+}
+
+/** 标签与节点之间的间隙（屏幕像素） */
+export const LABEL_GAP = 5
+/** 标签行高（对应 12px 字号） */
+export const LABEL_HEIGHT = 12
+
+/** 默认位：节点右侧（与旧的 `p.x + radius + 5` 完全一致）。 */
+export function rightLabelBox(p: Point, radius: number, width: number): LabelBox {
+  const x0 = p.x + radius + LABEL_GAP
+  const y0 = p.y - LABEL_HEIGHT / 2
+  return { x0, y0, x1: x0 + width, y1: y0 + LABEL_HEIGHT }
+}
+
+export function boxesOverlap(a: LabelBox, b: LabelBox): boolean {
+  return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+}
+
+export function boxHitsCircle(box: LabelBox, c: LabelCircle): boolean {
+  const cx = Math.min(Math.max(c.x, box.x0), box.x1)
+  const cy = Math.min(Math.max(c.y, box.y0), box.y1)
+  const dx = c.x - cx
+  const dy = c.y - cy
+  return dx * dx + dy * dy < c.r * c.r
+}
+
+/**
+ * 给一个标签挑位置：右 → 左 → 下 → 上。
+ *
+ * 与「已放下的标签」或「别的节点圆」相交就换下一个候选；全都不行就退回右侧
+ * —— 宁可压住，也不能让标签消失。
+ */
+export function placeLabel(
+  p: Point,
+  radius: number,
+  width: number,
+  selfId: string,
+  circles: readonly LabelCircle[],
+  placed: readonly LabelBox[]
+): LabelBox {
+  const h = LABEL_HEIGHT
+  const candidates: LabelBox[] = [
+    { x0: p.x + radius + LABEL_GAP, y0: p.y - h / 2, x1: 0, y1: 0 }, // 右
+    { x0: p.x - radius - LABEL_GAP - width, y0: p.y - h / 2, x1: 0, y1: 0 }, // 左
+    { x0: p.x - width / 2, y0: p.y + radius + LABEL_GAP, x1: 0, y1: 0 }, // 下
+    { x0: p.x - width / 2, y0: p.y - radius - LABEL_GAP - h, x1: 0, y1: 0 }, // 上
+  ]
+  for (const box of candidates) {
+    box.x1 = box.x0 + width
+    box.y1 = box.y0 + h
+  }
+  for (const box of candidates) {
+    if (placed.some(other => boxesOverlap(box, other))) continue
+    let hit = false
+    for (const c of circles) {
+      if (c.id === selfId) continue
+      if (boxHitsCircle(box, c)) {
+        hit = true
+        break
+      }
+    }
+    if (!hit) return box
+  }
+  return candidates[0]
+}
