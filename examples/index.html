@@ -2,14 +2,36 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover：让 `env(safe-area-inset-*)` 生效（刘海 / 灵动岛 /
+         Home 指示条）。不加这个 meta 时 iOS 上所有安全区变量恒为 0 ——
+         顶栏会被状态栏压住、右下角的浮动按钮会落到指示条底下。
+         interactive-widget=resizes-content：软键盘弹出时压缩**布局视口**
+         （Chrome 108+ 支持，Safari 忽略、无害），示例站的搜索框/输入类演示
+         不会被键盘盖住。 -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <title>@echolab/ui-frame 组件展示</title>
     <style>
+      html,
       body {
         margin: 0;
         padding: 0;
         font-family:
           -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      }
+      /* 窄屏交给文档滚动（App.vue 会在窄屏把根容器的 100dvh + overflow:hidden
+         让位）。这里补一条 overscroll-behavior，避免 iOS 上"滚到顶继续下拉
+         触发整页回弹刷新"打断页内长文档的阅读。 */
+      @media (max-width: 767.98px) {
+        html,
+        body {
+          overscroll-behavior-y: contain;
+        }
+        body {
+          -webkit-text-size-adjust: 100%;
+        }
       }
     </style>
   </head>

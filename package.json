@@ -85,6 +85,7 @@
     "check:styles": "node scripts/check-styles.mjs",
     "check:icons": "node scripts/check-icons.mjs",
     "check:sizes": "node scripts/check-sizes.mjs",
+    "check:example-mobile": "node scripts/check-example-mobile.mjs",
     "prepublishOnly": "npm run build",
     "test": "vitest run",
     "test:watch": "vitest",

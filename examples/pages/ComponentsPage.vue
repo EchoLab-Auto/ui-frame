@@ -9,12 +9,33 @@
  */
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useTheme } from '../../src/composables/useTheme'
-import { DemoCard } from '../demo'
+import { DemoCard, ExampleTocToggle } from '../demo'
 import { demoCategories, allDemoIds } from './demos'
 
 // ---- 注入全局主题（由 App.vue provide） ----
 const themeContext = useTheme()
 const isDark = themeContext.isDark
+
+/**
+ * Layout 实例：窄屏要靠它把侧栏抽屉叫出来（2026-11）。
+ *
+ * 这一页传了 `:show-header="false"`，而抽屉的唯一入口原本是 header 里的
+ * 折叠键 —— 等于窄屏上侧栏永远打不开。`NeumorphismLayout` 现在
+ * `defineExpose` 了抽屉控制，这里自己给一个浮动按钮。
+ *
+ * 类型用最小结构而不是组件类型：`defineExpose` 的推断在 SFC + 泛型 ref 上
+ * 容易退化成 any，写死契约反而能在改坏时编译报错。
+ */
+const layoutRef = ref<{
+  toggleCollapse: () => void
+  drawerOpen: boolean
+} | null>(null)
+
+const tocOpen = computed(() => !!layoutRef.value?.drawerOpen)
+
+function toggleToc() {
+  layoutRef.value?.toggleCollapse()
+}
 
 // ---- 组件分类导航（由注册表派生） ----
 const navCategories = computed(() =>
@@ -101,6 +122,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="showcase" :data-theme="isDark ? 'dark' : undefined">
     <NeumorphismLayout
+      ref="layoutRef"
       :show-header="false"
       show-sider
       :sider-width="220"
@@ -130,6 +152,10 @@ onBeforeUnmount(() => {
       <template #default>
         <NeumorphismScrollbar variant="none" target=".showcase .nm-layout__sider-inner" />
         <NeumorphismScrollbar variant="dots" target=".showcase .nm-layout__content" />
+        <!-- 窄屏页内目录入口（桌面侧栏常驻，按钮自己不渲染）。
+             为什么必须有：这一页 `:show-header="false"`，而抽屉的唯一入口
+             原本是 header 里的折叠键 —— 窄屏上侧栏永远打不开。 -->
+        <ExampleTocToggle :expanded="tocOpen" @toggle="toggleToc" />
         <div class="content-inner">
           <!-- Hero / 简介 -->
           <section class="hero">

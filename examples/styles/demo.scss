@@ -829,3 +829,91 @@
   font-size: var(--nm-font-sm, 12px);
   color: var(--nm-text-secondary);
 }
+
+// ==========================================
+// 窄屏（< 768，与 useTouchDevice.isMobile / nm-screen-below-md 同源）
+// ==========================================
+//
+// 2026-11 移动端适配。这一份补的是**几何断言测不到**的部分：断言只看
+// 「有没有溢出 / 够不够得着」，看不出"内容挤在中间只剩 300px 宽"这种手感问题。
+//
+// 取舍原则：只收留白与间距，不改字号层级（演示站要给的是组件真实观感）；
+// 触摸目标单独处理（hover 在触屏上不存在，唯一状态反馈是 :active）。
+
+@include nm-screen-below-md {
+  // ---- 页面留白 ----
+  // 390 屏上左右各 40px 的桌面留白只剩 310px 给组件 —— 演示卡里的东西
+  // 本来就窄，再让 80px 给留白就真成"挤在中间一条"了。
+  .content-inner {
+    padding-left: 14px;
+    padding-right: 14px;
+    /* 底部额外让出浮动「目录」按钮的位置（48px 按钮 + 16px 底距 + 呼吸）。
+       桌面 64px 够用，但窄屏那个按钮是 fixed 在右下角，会压住最后一段文字。 */
+    padding-bottom: 88px;
+  }
+
+  .demo-card {
+    margin-bottom: 16px;
+    /* 顶栏是 sticky（App.vue），锚点跳转要留出它的高度 + 一点呼吸 */
+    scroll-margin-top: 72px;
+  }
+
+  // ---- 预览台 ----
+  // 桌面 32px 的内边距在 375 上等于吃掉 17% 宽度，预览的组件被挤小。
+  .demo-playground {
+    gap: var(--nm-spacing-md);
+  }
+
+  .demo-playground__stage {
+    padding: var(--nm-spacing-md);
+  }
+
+  .demo-playground__config {
+    /* 配置栏在窄屏独占一整行（桌面是 320px 的并排列） */
+    flex-basis: 100%;
+  }
+
+  // ---- 代码块 ----
+  // 演示里的 <pre> 一律允许横向滚动而不是压扁：代码换行后更难读。
+  pre,
+  .code-block,
+  .demo-playground__snippet {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  // snippet 例外：它是"当前参数的实时代码"，本来就是给人读的一小段，
+  // 自动换行比横滑更合适（原来就是 pre-wrap，这里只是显式化）。
+  .demo-playground__snippet {
+    overflow-x: visible;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  // ---- 行/列容器 ----
+  // 桌面靠 flex-wrap 就能换行，但 gap 偏大；窄屏收一档。
+  .demo-row {
+    gap: var(--nm-spacing-sm);
+  }
+
+  // ---- 触屏状态反馈 ----
+  // 触屏没有 hover，"点下去有没有反应"全靠 :active。只给演示里的按钮类
+  // 元素加，避免影响真有 hover 语义的桌面。
+  @include nm-touch-device {
+    .demo-row .nm-button:active,
+    .demo-playground .nm-button:active {
+      transform: scale(0.97);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @include nm-screen-below-md {
+    .demo-row .nm-button,
+    .demo-playground .nm-button {
+      transition: none;
+    }
+  }
+}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useTheme } from '@/composables/useTheme'
+import { ExampleTocToggle } from '../demo'
 import {
   MarkdownRenderer,
   MarkdownEditor,
@@ -12,6 +13,21 @@ import {
 
 const themeContext = useTheme()
 const isDark = themeContext.isDark
+
+/**
+ * Layout 实例：窄屏要靠它把侧栏抽屉叫出来（2026-11）。
+ * 同 `ComponentsPage` —— 本页也是 `:show-header="false"`，抽屉没有入口。
+ */
+const layoutRef = ref<{
+  toggleCollapse: () => void
+  drawerOpen: boolean
+} | null>(null)
+
+const tocOpen = computed(() => !!layoutRef.value?.drawerOpen)
+
+function toggleToc() {
+  layoutRef.value?.toggleCollapse()
+}
 
 // ==========================================
 // MarkdownRenderer 演示数据
@@ -307,6 +323,7 @@ function scrollToSection(id: string) {
 <template>
   <div class="doc-page" :data-theme="isDark ? 'dark' : undefined">
     <NeumorphismLayout
+      ref="layoutRef"
       :show-header="false"
       show-sider
       :sider-width="220"
@@ -347,6 +364,8 @@ function scrollToSection(id: string) {
       <template #default>
         <NeumorphismScrollbar variant="none" target=".doc-page .nm-layout__sider-inner" />
         <NeumorphismScrollbar variant="dots" target=".doc-page .nm-layout__content" />
+        <!-- 窄屏页内目录入口（同 ComponentsPage：这一页也没有 header） -->
+        <ExampleTocToggle :expanded="tocOpen" @toggle="toggleToc" />
         <div class="content-inner">
           <!-- Hero -->
           <section class="hero">
