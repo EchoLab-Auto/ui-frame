@@ -62,10 +62,43 @@ $nm-breakpoint-xxl: 1400px;
 }
 
 // ==========================================
+// Max-width media query mixins（向下收缩）
+// ==========================================
+//
+// 为什么需要这一族（2026-11）：库原来只有 `min-width` 方向，于是"窄屏"
+// 只能靠调用方自己写 `@media (max-width: ...)` —— 实测各处的值不统一
+// （767 / 767.98 / 640），且**与 JS 的 `useTouchDevice` 对不上**：
+// JS 判 `innerWidth < 768`，CSS 若写 `max-width: 767px`，在 767.5px
+// （浏览器缩放 / 亚像素）会同时"不是移动端"又"不是桌面"。
+//
+// 统一取 `$nm-breakpoint-md - 0.02px` = 767.98px：与 `innerWidth < 768`
+// 逐像素等价（CSS 像素可带小数，减 0.02 是社区惯例，比减 1px 更严谨）。
+
+@mixin nm-screen-below-sm {
+  @media (max-width: ($nm-breakpoint-sm - 0.02px)) {
+    @content;
+  }
+}
+
+@mixin nm-screen-below-md {
+  @media (max-width: ($nm-breakpoint-md - 0.02px)) {
+    @content;
+  }
+}
+
+@mixin nm-screen-below-lg {
+  @media (max-width: ($nm-breakpoint-lg - 0.02px)) {
+    @content;
+  }
+}
+
+// ==========================================
 // Mobile-only mixin (legacy — prefer mobile-first)
 // ==========================================
+// 保留是为了不破坏既有调用方；内部改为对齐 `nm-screen-below-md` 的
+// 767.98px（原来是 767px，与 JS 差 1px）。新代码请直接用 `nm-screen-below-md`。
 @mixin nm-mobile-only {
-  @media (max-width: ($nm-breakpoint-md - 1px)) {
+  @media (max-width: ($nm-breakpoint-md - 0.02px)) {
     @content;
   }
 }
