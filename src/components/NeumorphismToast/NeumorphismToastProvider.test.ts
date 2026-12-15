@@ -98,6 +98,22 @@ describe('NeumorphismToastProvider', () => {
     expect(vm.toasts).toHaveLength(0)
   })
 
+  it('按深度写 --nm-toast-depth（0 = 最新），供移动端堆叠排序', async () => {
+    const wrapper = mount(NeumorphismToastProvider, {
+      global: { stubs: { teleport: false, transitionGroup: false } },
+      attachTo: document.body,
+    })
+    const vm = wrapper.vm as unknown as { addToast: (opts: Record<string, unknown>) => string }
+    vm.addToast({ message: 'a', duration: 0 })
+    vm.addToast({ message: 'b', duration: 0 })
+    vm.addToast({ message: 'c', duration: 0 })
+    await nextTick()
+    const nodes = [...document.querySelectorAll('.nm-toast')] as HTMLElement[]
+    expect(nodes).toHaveLength(3)
+    // 队列顺序是旧 → 新；深度反过来：最新一条 0，最早的一条最深
+    expect(nodes.map(n => n.style.getPropertyValue('--nm-toast-depth'))).toEqual(['2', '1', '0'])
+  })
+
   it('should apply position classes', () => {
     const positions = [
       'top-left',

@@ -81,7 +81,7 @@ const classList = computed(() => [
       <transition-group name="nm-toast-list">
         <!-- @slot Custom toast item rendering. Bind: toast -->
         <slot
-          v-for="toast in toasts"
+          v-for="(toast, index) in toasts"
           :key="toast.id"
           name="toast-item"
           :toast="toast"
@@ -90,6 +90,7 @@ const classList = computed(() => [
           <div
             class="nm-toast"
             :class="[`nm-toast--${toast.type}`, { 'nm-toast--leaving': toast.leaving }]"
+            :style="{ '--nm-toast-depth': toasts.length - 1 - index }"
             :role="toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'"
           >
             <span class="nm-toast__icon">
@@ -117,6 +118,7 @@ const classList = computed(() => [
 
 <style scoped lang="scss">
 @use '@/styles/variables.scss' as *;
+@use '@/styles/mixins.scss' as *;
 
 .nm-toast-container {
   position: fixed;
@@ -290,6 +292,50 @@ const classList = computed(() => [
 .nm-toast-list-leave-to {
   opacity: 0;
   transform: translateX(30px) scale(0.95);
+}
+
+// ── 移动端（<768px）：多条消息叠成一摞，不再竖着排一列 ───────────────────
+//
+// 窄屏一条 toast 约 72px 高，来 4 条就是 350px（844 高的视口占掉四成），
+// 顶栏下面整块被盖住。这里把同格叠放：最新一条（depth 0）完整显示在最前，
+// 更早的每一层向下错开 8px、横向缩 4%，只露一条边。
+// 深度 `--nm-toast-depth` 由模板按队列下标倒着写（0 = 最新）。
+@include nm-screen-below-md {
+  .nm-toast-container {
+    display: grid;
+    // 列宽用 auto（=内容最宽的一条）：`minmax(0, 1fr)` 在 left:50% 的
+    // 收缩到内容宽度（shrink-to-fit）里会塌成「可用宽度的一半」（实测 348 → 195）。
+    grid-template-columns: auto;
+  }
+
+  // 顶 / 底两族错开方向相反：顶部的往下露边（不压顶栏），底部的往上露边。
+  .nm-toast-container--top-left .nm-toast,
+  .nm-toast-container--top-right .nm-toast,
+  .nm-toast-container--top-center .nm-toast {
+    --nm-toast-stack-dir: 1;
+  }
+
+  .nm-toast-container--bottom-left .nm-toast,
+  .nm-toast-container--bottom-right .nm-toast,
+  .nm-toast-container--bottom-center .nm-toast {
+    --nm-toast-stack-dir: -1;
+  }
+
+  .nm-toast {
+    grid-area: 1 / 1;
+    transform: translateY(calc(var(--nm-toast-depth, 0) * 8px * var(--nm-toast-stack-dir, 1)))
+      scaleX(calc(1 - var(--nm-toast-depth, 0) * 0.04));
+    // 越深越靠后（层叠顺序）
+    z-index: calc(1000 - var(--nm-toast-depth, 0));
+  }
+
+  // 离场：窄屏下不再横向滑出（会从叠层里横着飘），改为原位淡出并微微缩小。
+  // 两个类 = 压得住上面那条 .nm-toast 的 transform。
+  .nm-toast.nm-toast-list-leave-to {
+    opacity: 0;
+    transform: translateY(calc(var(--nm-toast-depth, 0) * 8px * var(--nm-toast-stack-dir, 1)))
+      scaleX(calc(1 - var(--nm-toast-depth, 0) * 0.04)) scale(0.95);
+  }
 }
 
 @keyframes nm-toast-icon-pop {

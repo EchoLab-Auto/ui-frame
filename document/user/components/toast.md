@@ -88,6 +88,13 @@ app.use(NeumorphismUI, { toast: { position: 'bottom-right', maxCount: 3 } })
 - 离开：0.2s accelerate，`translateX(30px) scale(0.95)` 淡出
 - 底部方位容器为 `column-reverse`，新消息从贴近屏幕底/顶边的一端长出，旧消息被顶向屏幕中心
 
+### 移动端堆叠（< 768px）
+
+- 窄屏下多条消息不再竖着排成一列，而是**叠成一摞**：最新一条完整显示在最前，更早的每一层向下错开 8px、横向缩 4%，越深层级越低（4 条消息时整体高度约 350px → 104px）
+- 深度由模板写在每条 `.nm-toast` 的内联 `--nm-toast-depth` 上（`0` = 最新）；顶部位（`top-*`）向下露边，底部位（`bottom-*`）向上露边
+- 窄屏离场改为原位淡出并缩小（不再 `translateX(30px)`）
+- 自定义 `#toast-item` 插槽渲染的元素不会带这个变量，不参与堆叠
+
 ### 层级与无障碍
 
 - 容器经 `useZIndex` 取 `toast` 层（基础 500），且随 overlay 栈深度自动 +1000/层——Modal / Drawer 打开时消息提示仍浮在遮罩之上
