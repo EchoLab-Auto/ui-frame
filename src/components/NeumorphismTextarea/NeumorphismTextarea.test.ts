@@ -183,5 +183,35 @@ describe('NeumorphismTextarea', () => {
       await wrapper.find('textarea').trigger('input')
       expect(ta.style.height).toBe('')
     })
+
+    it('隐藏容器（scrollHeight=0）：不把内联高度压成 0px；可见后由 ResizeObserver 重测', async () => {
+      let resizeCb: (() => void) | null = null
+      class CapturingResizeObserver {
+        constructor(cb: () => void) {
+          resizeCb = cb
+        }
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      }
+      const original = globalThis.ResizeObserver
+      globalThis.ResizeObserver = CapturingResizeObserver as unknown as typeof ResizeObserver
+      try {
+        const wrapper = mount(NeumorphismTextarea, { props: { autoResize: true } })
+        const ta = wrapper.find('textarea').element as HTMLTextAreaElement
+        // jsdom 的 scrollHeight 默认 0（等价于 display:none 的隐藏态）：
+        // 不能把 0 写进 height，否则框会被永久压扁
+        await wrapper.find('textarea').trigger('input')
+        expect(ta.style.height).toBe('')
+
+        // 显示出来：clientWidth / scrollHeight 有了真实值 → 重测并撑开
+        Object.defineProperty(ta, 'clientWidth', { configurable: true, value: 342 })
+        Object.defineProperty(ta, 'scrollHeight', { configurable: true, get: () => 87 })
+        resizeCb!()
+        expect(ta.style.height).toBe('87px')
+      } finally {
+        globalThis.ResizeObserver = original
+      }
+    })
   })
 })

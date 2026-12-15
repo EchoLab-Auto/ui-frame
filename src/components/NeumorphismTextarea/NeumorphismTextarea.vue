@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, watch, nextTick, useAttrs } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount, watch, nextTick, useAttrs } from 'vue'
 import { useFormField } from '@/composables/useFormField'
 import { useNeumorphismSetup } from '@/extensions/createComponent'
 import { normalizeNumericSize, resolveControlScale } from '@/utils/controlScale'
@@ -107,7 +107,13 @@ function adjustHeight() {
   const placeholder = textarea.placeholder
   if (placeholder) textarea.placeholder = ''
   textarea.style.height = 'auto'
-  textarea.style.height = textarea.scrollHeight + 'px'
+  const measured = textarea.scrollHeight
+  // 元素当前不可见（display:none，例如被 v-show 藏起来的页面）时 scrollHeight
+  // 恒为 0。此时若把 0 写进 height，框就被永久压扁：等它重新可见时没有任何
+  // 东西再触发重测，输入框就停在 0px 高、placeholder 被裁成半行（实测：移动端
+  // 聊天页首次打开即如此）。所以测到 0 时把内联高度还原成空，回落到 rows 的
+  // 默认高度，等 ResizeObserver 在它可见后重测。
+  textarea.style.height = measured > 0 ? `${measured}px` : ''
   if (placeholder) textarea.placeholder = placeholder
 }
 
@@ -129,8 +135,43 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
+/**
+ * 可见性变化后重测高度。
+ *
+ * 为什么要它：`adjustHeight()` 在元素隐藏时测不出高度（scrollHeight=0），
+ * 而「隐藏 → 可见」这个转折（比如 v-show 切换的移动端页面、抽屉展开）
+ * 不会改变 modelValue，watch 不会触发。ResizeObserver 好在它**能看到**
+ * 这一步：display:none 的元素尺寸是 0×0，一旦显示就报一次尺寸变化。
+ *
+ * 只在宽度变化时重测：adjustHeight 自己会改 height，若不判宽度就会自己
+ * 触发自己（高度变 → 回调 → 再测 → …）。
+ */
+let resizeObserver: ResizeObserver | null = null
+let lastClientWidth = 0
+
 onMounted(() => {
   adjustHeight()
+  if (props.autoResize && textareaRef.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => {
+      const textarea = textareaRef.value
+      if (!textarea) return
+      // 藏起来（display:none）→ 宽度归零：把记住的宽度也清掉，
+      // 这样重新可见时一定会再测一次。
+      if (textarea.clientWidth === 0) {
+        lastClientWidth = 0
+        return
+      }
+      if (textarea.clientWidth === lastClientWidth) return
+      lastClientWidth = textarea.clientWidth
+      adjustHeight()
+    })
+    resizeObserver.observe(textareaRef.value)
+  }
+})
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
 })
 
 watch(
