@@ -71,6 +71,7 @@ import {
   NeumorphismStatusDot,
   NeumorphismSegmented,
   NeumorphismIcon,
+  NeumorphismCodeBlock,
 } from './components'
 
 import './styles/index.scss'
@@ -450,6 +451,7 @@ const NAME_TO_COMPONENT = {
   NeumorphismStatusDot,
   NeumorphismSegmented,
   NeumorphismIcon,
+  NeumorphismCodeBlock,
 } as const
 
 /**

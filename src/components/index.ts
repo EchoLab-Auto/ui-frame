@@ -121,6 +121,9 @@ export type { NeumorphismTableProps, TableColumn } from './NeumorphismTable'
 export { default as NeumorphismVirtualList } from './NeumorphismVirtualList'
 export type { NeumorphismVirtualListProps } from './NeumorphismVirtualList'
 
+export { default as NeumorphismCodeBlock } from './NeumorphismCodeBlock'
+export type { NeumorphismCodeBlockProps } from './NeumorphismCodeBlock'
+
 export { default as NeumorphismList } from './NeumorphismList'
 export type { NeumorphismListProps } from './NeumorphismList'
 

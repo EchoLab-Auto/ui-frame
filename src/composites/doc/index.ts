@@ -8,8 +8,9 @@
  * - **组合组件**：DocViewer / DocEditor / MarkdownRenderer / MarkdownEditor /
  *   DocFlowCanvas —— 由主库基础组件拼装，消费 ProDocNode / ProDocFlowGraph
  *   数据契约，纯渲染层（不持业务状态、不发网络请求）
- * - **元组件**：DocCodeBlock / DocTocNav / TocNodeItem —— 纯 UI 原语，
+ * - **元组件**：DocTocNav / TocNodeItem —— 纯 UI 原语，
  *   零领域类型，性质上属于基础组件，可脱离本模块自由组装
+ *   （代码块 DocCodeBlock 已晋升为通用基础组件 `NeumorphismCodeBlock`，见主库）
  *
  * @example
  * ```ts
@@ -24,7 +25,7 @@
  */
 export const componentCategories = {
   composite: ['DocViewer', 'DocEditor', 'MarkdownRenderer', 'MarkdownEditor', 'DocFlowCanvas'],
-  meta: ['DocCodeBlock', 'DocTocNav', 'TocNodeItem', 'DocTreeIcon'],
+  meta: ['DocTocNav', 'TocNodeItem', 'DocTreeIcon'],
 } as const
 
 // === 组合组件（数据契约驱动，现成可用） ===
@@ -54,10 +55,6 @@ export type { DocFlowCanvasProps } from './DocFlowCanvas.vue'
 // === 元组件（纯 UI 原语，归基础组件层） ===
 
 /** @category 元组件 */
-export { default as DocCodeBlock } from './DocCodeBlock.vue'
-export type { DocCodeBlockProps } from './DocCodeBlock.vue'
-
-/** @category 元组件 */
 export { default as DocTocNav } from './DocTocNav.vue'
 export type { DocTocNavProps } from './DocTocNav.vue'
 
@@ -73,7 +70,9 @@ export type { TocItem, TocNode, UseMarkdownTocReturn } from './useMarkdownToc'
 export { useScrollSpy, getScrollBehavior } from './useScrollSpy'
 export type { UseScrollSpyOptions, UseScrollSpyReturn } from './useScrollSpy'
 
-export { highlightCode } from './highlight'
+// 代码高亮器随 NeumorphismCodeBlock 迁到主库（src/components/NeumorphismCodeBlock）；
+// doc 子路径继续转出，既有 `import { highlightCode } from '…/doc'` 不受影响。
+export { highlightCode } from '@/components/NeumorphismCodeBlock/highlight'
 
 // === 数学公式（KaTeX，可选依赖；占位 → 挂载后延迟渲染） ===
 export {

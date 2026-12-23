@@ -33,20 +33,22 @@ import type { ProDocNode } from '@echolab-auto/ui-frame/doc'
 └─ DocFlowCanvas      prodoc-flow 流程图画布：布局渲染 + 节点拖拽
 
 元组件（纯 UI 原语，自由组装）
-├─ DocCodeBlock       代码块卡片：高亮 + 行号 + 复制
 ├─ DocTocNav          目录导航面板：层级折叠 + 激活高亮
 └─ TocNodeItem        目录树单项（DocTocNav 的递归子件）
 
+（代码块已晋升为主库通用基础组件 NeumorphismCodeBlock，见 components/code-block.md）
+
 Headless 逻辑（无 UI）
 └─ useMarkdownToc / useScrollSpy / useDocLayout
-   parser / doc-tree / tree-utils / flow-parser / flow-layout / flow-graph / highlight
+   parser / doc-tree / tree-utils / flow-parser / flow-layout / flow-graph
+   （highlightCode 随 NeumorphismCodeBlock 迁到主库，doc 子路径仍转出）
 ```
 
 | 组合组件           | 由哪些基础组件拼成                                                                                                        | 数据契约            |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | `DocViewer`        | Layout + Tree + Input（搜索）+ ThemeToggle + Button + Tag + Container + Card + Divider + MarkdownRenderer + DocFlowCanvas | `ProDocNode` 文档树 |
 | `DocEditor`        | 同 DocViewer 骨架，正文区换为 MarkdownEditor                                                                              | `ProDocNode` 文档树 |
-| `MarkdownRenderer` | Card + DocCodeBlock + DocTocNav + DocFlowCanvas（prodoc-flow 块）                                                         | Markdown 字符串     |
+| `MarkdownRenderer` | Card + NeumorphismCodeBlock + DocTocNav + DocFlowCanvas（prodoc-flow 块）                                                 | Markdown 字符串     |
 | `MarkdownEditor`   | Tabs + Button（工具栏）+ Textarea + MarkdownRenderer（预览）                                                              | Markdown 字符串     |
 | `DocFlowCanvas`    | Canvas（缩放/平移）+ SVG 节点与连线                                                                                       | `ProDocFlowGraph`   |
 
@@ -134,7 +136,7 @@ Markdown 正文的渲染核心，DocViewer / DocEditor / MarkdownEditor 的预�
 **亮点**：
 
 - **目录 scroll-spy**：`useMarkdownToc` 提取标题树 + `useScrollSpy`（IntersectionObserver）跟踪激活标题，点击平滑滚动并高亮锁定 800ms 防闪烁；遵循 prefers-reduced-motion
-- **代码块**：`DocCodeBlock` 挂载渲染，自研 `highlightCode` 正则高亮（零依赖）、行号、一键复制
+- **代码块**：`NeumorphismCodeBlock` 挂载渲染（主库通用基础组件），自研 `highlightCode` 正则高亮（零依赖）、行号、一键复制
 - **内嵌流程图**：` ```prodoc-flow ` 代码块解析为 `ProDocFlowGraph`，由 `DocFlowCanvas` 渲染成可交互画布；节点可声明文档链接，点击触发 `docLink` 跳转
 - **内嵌 Mermaid 图**：` ```mermaid ` 代码块的 `flowchart` / `sequenceDiagram` / `gantt` 分别渲染为原生流程图、时序图、甘特图（见下文「Mermaid 代码块：三种原生图」）；其余图型保留源码，不引入官方渲染器
 - **安全**：marked 输出可经 DOMPurify（可选 peer 依赖，动态加载）净化；链接白名单过滤
@@ -362,11 +364,10 @@ const { type, diagram } = parseMermaidDiagram(source)
 
 ## 元组件
 
-| 组件           | 职责           | 关键 props / 接口                                                                                                                      |
-| -------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `DocCodeBlock` | 代码块卡片     | `code`、`lang`（text/plain 不高亮）、`showLineNumbers`；一键复制（`useClipboard`）                                                     |
-| `DocTocNav`    | 目录导航面板   | `items`（`TocNode[]`）、`activeId`、`title`、`framed`、`maxHeight`、`collapsedGroups`；`select(id)` 事件；expose `scrollTocToActive()` |
-| `TocNodeItem`  | 目录树递归子件 | 一般经 DocTocNav 间接使用                                                                                                              |
+| 组件          | 职责           | 关键 props / 接口                                                                                                                      |
+| ------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `DocTocNav`   | 目录导航面板   | `items`（`TocNode[]`）、`activeId`、`title`、`framed`、`maxHeight`、`collapsedGroups`；`select(id)` 事件；expose `scrollTocToActive()` |
+| `TocNodeItem` | 目录树递归子件 | 一般经 DocTocNav 间接使用                                                                                                              |
 
 元组件不依赖 `ProDocNode` 数据契约，可脱离查看器自由组装——例如用 `useMarkdownToc` + `useScrollSpy` + `DocTocNav` 给任意长文页面加目录导航：
 

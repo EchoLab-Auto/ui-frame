@@ -18,7 +18,7 @@ import NeumorphismCard from '@/components/NeumorphismCard/NeumorphismCard.vue'
 import { escapeHtml } from '@/utils'
 import { useLocale } from '@/composables/useLocale'
 import DocTocNav from './DocTocNav.vue'
-import DocCodeBlock from './DocCodeBlock.vue'
+import NeumorphismCodeBlock from '@/components/NeumorphismCodeBlock/NeumorphismCodeBlock.vue'
 import DocFlowCanvas from './DocFlowCanvas.vue'
 import { parseProDocFlow } from './flow-parser'
 import { useMarkdownToc } from './useMarkdownToc'
@@ -111,7 +111,7 @@ renderer.code = ({ text, lang }) => {
     return `<div class="prodoc-flow-diagram"><pre><code>${escapeHtml(text)}</code></pre></div>`
   }
 
-  // 常规代码块：占位 div + 挂载后替换为 DocCodeBlock（同流程画布管线）。
+  // 常规代码块：占位 div + 挂载后替换为 NeumorphismCodeBlock（同流程画布管线）。
   const language = lang || 'text'
   return `<div class="doc-code-block-mount" data-lang="${escapeHtml(language)}"><pre><code>${escapeHtml(text)}</code></pre></div>`
 }
@@ -444,11 +444,13 @@ function mountCodeBlocks(): void {
   for (const el of placeholders) {
     const source = el.querySelector('pre code')?.textContent ?? el.textContent ?? ''
     const lang = (el as HTMLElement).dataset.lang || 'text'
-    adoptOrMount(el, `code:${lang}:${source}`, () => h(DocCodeBlock, { code: source, lang }))
+    adoptOrMount(el, `code:${lang}:${source}`, () =>
+      h(NeumorphismCodeBlock, { code: source, lang })
+    )
   }
 }
 
-/** 统一处理内容区点击：heading 锚点 + 文档链接（代码块复制由 DocCodeBlock 自理） */
+/** 统一处理内容区点击：heading 锚点 + 文档链接（代码块复制由 NeumorphismCodeBlock 自理） */
 function handleContentClick(e: MouseEvent) {
   const target = e.target as HTMLElement
 
@@ -1119,12 +1121,12 @@ onBeforeUnmount(() => {
   .neumorphism-toc,
   .neumorphism-toc-mobile-btn,
   .neumorphism-toc-mobile-overlay,
-  .code-block-header .code-copy-btn,
+  .nm-code-block__header .nm-code-block__copy,
   .heading-anchor {
     display: none !important;
   }
 
-  .code-block-wrapper {
+  .nm-code-block {
     break-inside: avoid;
     border: 1px solid #ccc;
   }

@@ -9,7 +9,7 @@ group: 使用
 
 # NeumorphismCard
 
-> 内容容器——以统一的「台阶高度模型」（elevation -4~4）表达凸出 / 凹陷 / 平齐三种空间关系，支持悬停膨起或下沉（hoverable）、三档毛玻璃变体（glass：`float` / `raised` / `pressed`）与可选的卡面动态效果（motion：ASCII 字符波）。内边距经子选择器精确施加，卡片套卡片不会泄漏。源码：`src/components/NeumorphismCard/`。
+> 内容容器——以统一的「台阶高度模型」（elevation -4~4）表达凸出 / 凹陷 / 平齐三种空间关系，支持悬停膨起或下沉（hoverable）、三档毛玻璃变体（glass：`float` / `raised` / `pressed`）与按需播放的卡面动效（`playMotion()`：ASCII 字符扫掠）。内边距经子选择器精确施加，卡片套卡片不会泄漏。源码：`src/components/NeumorphismCard/`。
 
 ```vue
 <NeumorphismCard :elevation="2" hoverable>
@@ -24,16 +24,15 @@ group: 使用
 
 ### Props
 
-| 名称        | 类型                                             | 默认值  | 说明                                                                                              |
-| ----------- | ------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------- |
-| `elevation` | `number`                                         | `2`     | 台阶高度：正=凸起、负=凹陷、0=平齐，绝对值 1~4 控制阴影强度                                       |
-| `hoverable` | `boolean \| 'bulge' \| 'sink'`                   | `false` | 悬停动效：`true`/`'bulge'` 向外膨起，`'sink'` 向内下沉，支持全局配置 `card.hoverable` 级联        |
-| `radius`    | `number`                                         | `24`    | 圆角半径（px，直接写像素值，如 `8` / `16` / `32`），支持 `card.radius` 级联                       |
-| `noPadding` | `boolean`                                        | `false` | 移除 header / body / footer 的内边距                                                              |
-| `glass`     | `boolean \| 'float' \| 'raised' \| 'pressed'`    | `false` | 毛玻璃变体档位，支持全局配置 `card.glass` 级联；`true` 等价 `'float'`                             |
-| `motion`    | `boolean \| 'ascii'`                             | `false` | 卡面动态效果：`true` / `'ascii'` 在内容下方铺一层 ASCII 字符波，`reduced-motion` 时降级为静止画面 |
-| `variant`   | `'raised' \| 'pressed'`                          | —       | 已废弃，请用 `elevation` 正负号代替                                                               |
-| `depth`     | `'shallow' \| 'medium' \| 'deep' \| 'very-deep'` | —       | 已废弃，请用 `elevation` 绝对值（1~4）代替                                                        |
+| 名称        | 类型                                             | 默认值  | 说明                                                                                       |
+| ----------- | ------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------ |
+| `elevation` | `number`                                         | `2`     | 台阶高度：正=凸起、负=凹陷、0=平齐，绝对值 1~4 控制阴影强度                                |
+| `hoverable` | `boolean \| 'bulge' \| 'sink'`                   | `false` | 悬停动效：`true`/`'bulge'` 向外膨起，`'sink'` 向内下沉，支持全局配置 `card.hoverable` 级联 |
+| `radius`    | `number`                                         | `24`    | 圆角半径（px，直接写像素值，如 `8` / `16` / `32`），支持 `card.radius` 级联                |
+| `noPadding` | `boolean`                                        | `false` | 移除 header / body / footer 的内边距                                                       |
+| `glass`     | `boolean \| 'float' \| 'raised' \| 'pressed'`    | `false` | 毛玻璃变体档位，支持全局配置 `card.glass` 级联；`true` 等价 `'float'`                      |
+| `variant`   | `'raised' \| 'pressed'`                          | —       | 已废弃，请用 `elevation` 正负号代替                                                        |
+| `depth`     | `'shallow' \| 'medium' \| 'deep' \| 'very-deep'` | —       | 已废弃，请用 `elevation` 绝对值（1~4）代替                                                 |
 
 兼容映射：未传 `elevation` 时按 `variant + depth` 折算——`depth` 映射强度（shallow=1 / medium=2 / deep=3 / very-deep=4），`variant: 'pressed'` 取负。
 
@@ -48,6 +47,12 @@ group: 使用
 | `footer`  | 底部区（凸出态带细分隔线） |
 
 组件无自定义事件。
+
+### Exposes
+
+| 方法           | 说明                                                                              |
+| -------------- | --------------------------------------------------------------------------------- |
+| `playMotion()` | 在卡面播放一次 ASCII 字符扫掠；正在播就从 0 重来（`reduced-motion` 时什么也不做） |
 
 ---
 
@@ -105,25 +110,31 @@ hover 临时把台阶高度 ±2，且**永不跨越符号边界**（凸起不会
 - **降级**：浏览器不支持 `backdrop-filter` 时退回 94% 不透明的 `--nm-surface-color`，保证内容可读
 - 需置于有色背景 / 图片之上才能看到半透明与模糊效果；纯色平面上视觉等同于普通卡片
 
-### 卡面动态效果（motion）
+### 卡面动效：`playMotion()`
 
-`motion="ascii"`（或简写 `motion`）在卡面上浮起一层彩色字符波：字符由疏到密（`.:+x*=#%@`）表达亮度，暗处留白、亮处成峰；波形由两道正交正弦叠一道更快的斜向扫描带构成，所以是「流动」而不是「呼吸」。指针划过会带起涟漪。
-
-它是**表面纹理**而不是前景装饰：canvas 铺满整张卡（含 header / footer）、`pointer-events: none`，header / body / footer 整体抬到它上面一层——压在文字上会直接吃掉可读性。`position: relative` 只在开启时加，不会给每一张卡片凭空建立定位上下文。
-
-运行成本由组件自己收着：
-
-- **`prefers-reduced-motion: reduce`** → 只画一帧静止画面、不启动循环（CSS 的 `animation: none` 管不到 JS 逐帧绘制）
-- **滚出视口** → 停 rAF（`IntersectionObserver`，提前量 80px）
-- **尺寸变化** → `ResizeObserver` 重建网格；DPR 上限 2
-- **空闲 30fps**（慢速底纹，与 60fps 观感无差）；每帧按亮度分 6 档批量 `fillText`，最多 6 次 `fillStyle` 切换
-- **配色**每帧从宿主计算样式读 `--nm-primary-color` / `--nm-text-placeholder`（canvas 拿不到 CSS 变量继承），主题切换时重读
-- **收场不「关灯」**：关闭时先把画布淡出（480ms）再摘元素，淡出期间重新开启原地接回
-- **浓淡可调**：根节点上的 `--nm-card-motion-opacity`（缺省 `1`）整体缩放字符波透明度——文字密集的卡片可以压到 `0.5`
+卡片**不自动播放**任何动效。想在卡面上扫一层 ASCII 字符波，调它暴露的 `playMotion()`：
 
 ```vue
-<NeumorphismCard motion="ascii" :elevation="2" :radius="28">……</NeumorphismCard>
+<NeumorphismCard ref="cardRef" :elevation="2" :radius="28">……</NeumorphismCard>
+
+<script setup>
+const cardRef = ref()
+// 什么时候播、播几次，全由调用方决定
+function onSaved() {
+  cardRef.value?.playMotion()
+}
+</script>
 ```
+
+`playMotion()` 的效果：一层彩色字符自下而上扫过整张卡 —— 波前处字形最亮最密（`.:+x*=#%@` 由疏到密），身后拖一条按四次方衰减的尾迹；每 48ms 换一次噪声，字形与亮度跟着抖一下；贴着圆角的一圈格子稍滞后（波先走中间）。
+
+- **播完自己收场**：画布被摘掉，不留 DOM；播到一半再调一次 → 从 0 重来
+- **背景层**：canvas 铺满整张卡（含 header / footer）、`pointer-events: none`，内容整体抬到它上面一层。`position: relative` 只在播放期间加
+- **时间按卡片高度缩放**：500px 高的卡约 1.9 秒扫完（0.6~2 倍封顶）；格子 6 CSS px，DPR 上限 2
+- **颜色**取自主题变量 `--nm-primary-color`（取不到退回示例页第一张卡的橙色），沿横向铺开约 44°
+- **`prefers-reduced-motion: reduce`** → `playMotion()` 什么也不做（一次性动画，没有可保留的终态）
+- **量不到尺寸**（`display: none` / 还没排版）→ 不播，也不把画布留在 DOM 里
+- 每帧只做整数算术 + 一次 `putImageData`（字形预栅格化成亮度模板，不逐格 `fillText`）
 
 ### Reduced-motion
 

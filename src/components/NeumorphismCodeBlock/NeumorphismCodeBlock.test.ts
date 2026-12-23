@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
-import DocCodeBlock from './DocCodeBlock.vue'
+import NeumorphismCodeBlock from './NeumorphismCodeBlock.vue'
 
-describe('DocCodeBlock', () => {
+describe('NeumorphismCodeBlock', () => {
   beforeEach(() => {
     Object.defineProperty(globalThis.navigator, 'clipboard', {
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -15,41 +15,41 @@ describe('DocCodeBlock', () => {
   })
 
   it('渲染语言标签、行数与行号', () => {
-    const wrapper = mount(DocCodeBlock, {
+    const wrapper = mount(NeumorphismCodeBlock, {
       props: { code: 'const a = 1\nconst b = 2', lang: 'ts' },
     })
-    expect(wrapper.find('.code-lang').text()).toBe('ts')
-    expect(wrapper.find('.code-lines').text()).toBe('2 lines')
-    expect(wrapper.findAll('.line-num')).toHaveLength(2)
+    expect(wrapper.find('.nm-code-block__lang').text()).toBe('ts')
+    expect(wrapper.find('.nm-code-block__lines').text()).toBe('2 lines')
+    expect(wrapper.findAll('.nm-code-block__line-num')).toHaveLength(2)
   })
 
   it('关键字高亮为 token span；text/plain 不高亮', () => {
-    const highlighted = mount(DocCodeBlock, { props: { code: 'const a = 1', lang: 'ts' } })
+    const highlighted = mount(NeumorphismCodeBlock, { props: { code: 'const a = 1', lang: 'ts' } })
     expect(highlighted.find('.token-keyword').exists()).toBe(true)
 
-    const plain = mount(DocCodeBlock, { props: { code: 'const a = 1', lang: 'text' } })
+    const plain = mount(NeumorphismCodeBlock, { props: { code: 'const a = 1', lang: 'text' } })
     expect(plain.find('.token-keyword').exists()).toBe(false)
   })
 
   it('showLineNumbers=false 隐藏行号列', () => {
-    const wrapper = mount(DocCodeBlock, {
+    const wrapper = mount(NeumorphismCodeBlock, {
       props: { code: 'echo hi', lang: 'bash', showLineNumbers: false },
     })
-    expect(wrapper.find('.line-numbers').exists()).toBe(false)
+    expect(wrapper.find('.nm-code-block__line-numbers').exists()).toBe(false)
   })
 
   it('点击复制调用剪贴板并显示已复制', async () => {
     vi.useFakeTimers()
-    const wrapper = mount(DocCodeBlock, { props: { code: 'echo hi', lang: 'bash' } })
-    const btn = wrapper.find('.code-copy-btn')
+    const wrapper = mount(NeumorphismCodeBlock, { props: { code: 'echo hi', lang: 'bash' } })
+    const btn = wrapper.find('.nm-code-block__copy')
     expect(btn.text()).toBe('复制')
 
     await btn.trigger('click')
-    await vi.waitFor(() => expect(wrapper.find('.code-copy-btn').text()).toBe('已复制!'))
+    await vi.waitFor(() => expect(wrapper.find('.nm-code-block__copy').text()).toBe('已复制!'))
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('echo hi')
 
     vi.advanceTimersByTime(1500)
-    await vi.waitFor(() => expect(wrapper.find('.code-copy-btn').text()).toBe('复制'))
+    await vi.waitFor(() => expect(wrapper.find('.nm-code-block__copy').text()).toBe('复制'))
     vi.useRealTimers()
   })
 })

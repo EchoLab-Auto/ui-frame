@@ -1,346 +1,410 @@
-import { onBeforeUnmount, watch, type Ref } from 'vue'
-import { useReducedMotion } from './useReducedMotion'
+import { nextTick, onBeforeUnmount, ref, type Ref } from 'vue'
+import { prefersReducedMotion } from './useReducedMotion'
 
 /**
- * 卡片表面的 ASCII 字符波 —— headless 渲染循环（2026-12）。
+ * 卡片表面的 ASCII 字符扫掠 —— 一次性动画，播放时机交给调用方（2026-12）。
  *
- * 观感来自示例页的 `AsciiMotionDemo`：彩色字符波扫过卡片，用「字形的疏密」表达
- * 亮度（暗处留白、亮处 `#` / `@`）。但那一版是**三张固定尺寸 mock 卡的转场演示**
- * ——画布尺寸、卡片内容、时间轴全写死在 demo 里。卡片是通用容器，盒子由消费方
- * 决定、内容是任意插槽，所以这里只保留可移植的那一层：把「亮度 → 字形」的映射
- * 抽出来，波源换成跟着盒子尺寸自适应的连续正弦场。
+ * 观感来自原示例页的 ASCII 三卡转场（`AsciiMotionDemo`，2026-12 已删）：一波彩色字符
+ * 自下而上扫过卡面，波前处字形最亮最密（`.:+x*=#%@` 由疏到密），身后拖一条按四次方
+ * 衰减的尾迹；每 48ms 换一次噪声，字形与亮度跟着抖一下。那一版是「三张固定尺寸 mock
+ * 卡的内容转场」——尺寸、时间轴全写死；这里只保留可移植的那一层：
  *
- * 三个必须由组件负责、不能交给 CSS 的事情：
- *   - 字符波是 JS 逐帧画的，`prefers-reduced-motion` 的 CSS 兜底管不到它 →
- *     降级在 JS 里做（只画一帧静止画面，不启动循环）。
- *   - 画布尺寸依赖卡片实测盒子（不是视口），窗口/容器变化都可能改它 →
- *     `ResizeObserver` 跟踪。
- *   - 卡片滚出视口后没人看，继续满帧重绘纯属白烧 CPU → `IntersectionObserver` 停摆。
+ *   - 格子 6 CSS px 见方，网格与波形按卡片**实测盒子**现算；
+ *   - 时间尺度按卡片高度缩放（见 REF_HEIGHT / MIN_SCALE / MAX_SCALE）；
+ *   - 色相取自主题变量 `--nm-primary-color`（canvas 拿不到 CSS 变量继承，只能读计算值）。
  *
- * 主题色不写死：每帧从宿主元素的计算样式里读 `--nm-primary-color` /
- * `--nm-text-placeholder`，主题切换时重读（canvas 拿不到 CSS 变量继承）。
+ * 它**不是**常驻底纹：卡片不做任何自动播放，`play()` 调一次播一次，播完就把画布摘掉。
+ * 触发逻辑（悬停 / 点击 / 内容变化…）因此全在调用方手里。
  */
 
-/** 亮度分档用的字形，由疏到密（与示例页同一套） */
+/** 亮度分档用的字形，由疏到密（与原示例页同一套） */
 const GLYPHS = '.:+x*=#%@'
-/** 亮度分档数。档数越多层次越细，但每帧切换 `fillStyle` 的次数也越多（6 档肉眼无损） */
-const LEVELS = 6
-/**
- * 低于该亮度的格子直接不画 —— 留白才是「字符波」，满屏字符只会糊成一堵墙。
- *
- * 0.12 是复算出来的：按下面这组场参数，一张 260×140 的卡片可见格约 33%，
- * 波峰收成两三条流动的带状，其余留白。0.08 会到 60%+（几乎糊满整张卡）。
- */
-const MIN_LUM = 0.12
-/** 格子边长（px）。8px 时 300×200 的卡约 950 格，其中可见的通常不到一半 */
-const CELL = 8
-/** 格子内容字号相对格子的比例：留白给行距，否则字符会互相粘连 */
-const GLYPH_RATIO = 0.92
-/** 空闲帧率上限。字符波是慢速底纹，30fps 与 60fps 观感无差，主线程成本减半 */
-const IDLE_FPS = 30
-/** DPR 上限。字符是方的，2 倍屏以上再加分辨率只烧 GPU，看不出区别 */
+/** 格子边长（CSS px） */
+const CELL = 6
+/** DPR 上限：字符是方的，2 倍屏以上再加分辨率看不出差别，只烧 GPU */
 const MAX_DPR = 2
-/** 指针涟漪每帧的衰减系数（≈0.5s 消失） */
-const POINTER_DECAY = 0.94
-/** 涟漪半径相对卡片短边的比例 */
-const POINTER_RADIUS = 0.42
-/** 缓存兜底色（读不到 CSS 变量时，如 SSR 首帧 / 单测无样式表） */
-const FALLBACK_PRIMARY = '#cdfa4e'
-const FALLBACK_DIM = '#888888'
+/** 时间尺度的参考高度：示例页的卡片约 500px 高，下面几条时长都以它为准 */
+const REF_HEIGHT = 500
+/** 时间缩放系数的上下限：太小的卡别快到看不清，太大的卡别慢到拖沓 */
+const MIN_SCALE = 0.6
+const MAX_SCALE = 2
+/** 波前从卡片底部扫到顶部的基准时长（ms） */
+const SWEEP_MS = 500
+/** 波前到达前的上升（淡入）时长（ms） */
+const RISE_MS = 265
+/** 波峰过后的拖尾时长（ms） */
+const TRAIL_MS = 760
+/** 贴着边界的一圈格子滞后多少（ms）：波先走中间，四周慢半拍 */
+const EDGE_DELAY_MS = 110
+/** 同一圈格子的拖尾加长多少（ms） */
+const EDGE_TRAIL_MS = 390
+/** 「边缘带」的宽度（px）：离边界这么近才算边缘 */
+const EDGE_BAND = 38
+/** 噪声抖动周期（ms）：字形与亮度每 48ms 换一次 */
+const NOISE_TICK_MS = 48
+/** 色相沿横向的铺展（度） */
+const HUE_SPREAD = 44
+/** 读不到主题色时的色相（示例页第一张卡） */
+const FALLBACK_HUE = 24
+/** 强度低于该值的格子不写（留白才是字符波） */
+const MIN_STRENGTH = 0.003
+
+const clamp = (value: number): number => Math.max(0, Math.min(1, value))
 
 export interface UseCardAsciiMotionOptions {
-  /** 目标 canvas（由卡片模板 `v-if` 控制，关闭时为 null） */
+  /** 目标 canvas：由组件 `v-if="playing"` 控制，未播放时为 null */
   canvas: Ref<HTMLCanvasElement | null>
-  /** 宿主元素（卡片根节点）：量盒子尺寸、读主题色、做视口观察 */
+  /** 宿主元素（卡片根节点）：量盒子尺寸、读主题色 */
   host: Ref<HTMLElement | null>
-  /** 是否启用。关闭时立刻停循环并清屏 */
-  active: Ref<boolean>
+}
+
+export interface UseCardAsciiMotionReturn {
+  /** 是否正在播放（组件用它控制 canvas 的 v-if） */
+  playing: Ref<boolean>
+  /** 播放一次；正在播就从 0 重来。`prefers-reduced-motion: reduce` 时什么都不做 */
+  play: () => void
+}
+
+/** 一个格子的全部参数：初始化时算定，之后每帧只做查表和算术 */
+interface SweepCell {
+  /** 该格左上角像素在 ImageData 里的下标 */
+  offset: number
+  /** 波峰到达的时刻（ms，自播放起） */
+  peak: number
+  /** 波峰过后拖尾的时长（ms） */
+  tail: number
+  /** 噪声种子（决定这格每次抖动用哪个字形、亮多少） */
+  seed: number
+  /** 该格色相经 HSL→RGB 拆出来的三个通道 */
+  r: number
+  g: number
+  b: number
+}
+
+interface SweepGeometry {
+  /** 每格的设备像素边长（CELL × dpr 取整） */
+  tile: number
+  /** 离屏字符层的宽（= 列数 × tile） */
+  layerW: number
+  layerH: number
+  cells: SweepCell[]
+  /** 波前上升时长（已按 scale 缩放） */
+  rise: number
+  /** 整段动画的时长：最后一格衰减到 0 的时刻 */
+  total: number
+}
+
+/** 字形亮度模板的缓存：按 tile 尺寸（dpr）存，全局共用 */
+const maskCache = new Map<number, Float32Array[]>()
+
+/**
+ * 把 10 个字形各画一次到 tile×tile 的小画布，读出 alpha 当「亮度模板」。
+ *
+ * 逐帧 `fillText` 上千个格子太贵（示例页也是这么绕开的）：这里只在首次播放时栅格化
+ * 一次，之后每帧按模板把像素直接写进 ImageData。
+ */
+function glyphMasks(tile: number): Float32Array[] {
+  const cached = maskCache.get(tile)
+  if (cached) return cached
+  if (typeof document === 'undefined') return []
+  const scratch = document.createElement('canvas')
+  scratch.width = scratch.height = tile
+  const c = scratch.getContext('2d', { willReadFrequently: true })
+  if (!c) return []
+  // 与示例页同比例：6px 的格子里写 7px 的字，基线落在 5/6 处
+  c.font = `bold ${Math.max(1, Math.round((tile * 7) / 6))}px monospace`
+  c.textAlign = 'center'
+  const masks = Array.from(GLYPHS, char => {
+    c.clearRect(0, 0, tile, tile)
+    c.fillText(char, tile / 2, Math.round((tile * 5) / 6))
+    const { data } = c.getImageData(0, 0, tile, tile)
+    return Float32Array.from({ length: tile * tile }, (_, i) => data[i * 4 + 3] / 255)
+  })
+  maskCache.set(tile, masks)
+  return masks
+}
+
+/** 把 `rgb()` / `rgba()` 的计算色解析成 [r,g,b]；解析不了返回 null */
+function parseRgb(color: string): [number, number, number] | null {
+  const match = /rgba?\(([^)]+)\)/i.exec(color)
+  if (!match) return null
+  const parts = match[1]
+    .split(/[\s,/]+/)
+    .filter(Boolean)
+    .map(Number)
+  if (parts.length < 3 || parts.slice(0, 3).some(n => !Number.isFinite(n))) return null
+  return [parts[0], parts[1], parts[2]]
+}
+
+/** [r,g,b] → 色相（0~360）。灰阶没有色相，返回 null */
+function hueOf([r, g, b]: [number, number, number]): number | null {
+  const max = Math.max(r, g, b)
+  const span = max - Math.min(r, g, b)
+  if (span === 0) return null
+  const h = max === r ? ((g - b) / span) % 6 : max === g ? (b - r) / span + 2 : (r - g) / span + 4
+  return (h * 60 + 360) % 360
 }
 
 /**
- * 亮度场：两道正交正弦叠一道更快的斜向窄带。
+ * 读主题主色的色相。
  *
- * 只用一道正弦会像「呼吸」，加第二道才成为「流动」；第三道的频率更高、方向斜，
- * 负责扫出那条一眼能看见的扫描带 —— 少了它，动态就只是缓慢明暗，不像字符波。
+ * canvas 拿不到 CSS 变量继承，连 `color: var(--nm-primary-color)` 也得有个元素去算：
+ * 临时挂一个不可见的探针、读它的计算色 —— `var()` 链、`rgb()`、`color-mix()` 都由
+ * 浏览器自己解析（手写字符串解析会漏掉一半写法）。读不到就退回示例第一张的色相。
  */
-function fieldLum(u: number, v: number, t: number): number {
-  const primary = Math.sin(u * 7.6 + t * 0.85)
-  const cross = Math.sin(v * 5.2 - t * 0.62 + u * 2.2)
-  const sweep = Math.sin((u * 1.7 + v) * 7.4 - t * 1.35)
-  const raw = primary * 0.42 + cross * 0.32 + sweep * 0.26 + 0.18
-  // 2.4 次幂压暗低亮度区：让大部分格子留在阈值以下，可见的只有波峰
-  // （指数与 MIN_LUM 是一对参数，单独调一个只会得到「糊满」或「一片空白」）
-  return Math.pow(Math.max(0, raw), 2.4)
+function readThemeHue(host: HTMLElement): number {
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return FALLBACK_HUE
+  const probe = document.createElement('span')
+  probe.setAttribute('aria-hidden', 'true')
+  probe.style.cssText =
+    'position:absolute;width:0;height:0;visibility:hidden;color:var(--nm-primary-color)'
+  host.appendChild(probe)
+  const color = getComputedStyle(probe).color
+  probe.remove()
+  const rgb = parseRgb(color ?? '')
+  const hue = rgb ? hueOf(rgb) : null
+  return hue === null ? FALLBACK_HUE : hue
 }
 
-export function useCardAsciiMotion(opts: UseCardAsciiMotionOptions): void {
-  const { isReducedMotion } = useReducedMotion()
+/**
+ * 按画布缓冲区尺寸现算一套扫掠几何：每个格子的峰值时刻、拖尾长度、颜色与噪声种子。
+ *
+ * 峰值 = (1 - v) × 扫掠时长 + 边缘滞后 + 两翼微滞后 + 相位抖动 —— 与示例页前两张卡的
+ * 公式同构（那两张是纵向自下而上扫），只是把写死的 505 / 110 / 80 换成了按卡片高度
+ * 缩放的量。
+ */
+function buildGeometry(
+  bufW: number,
+  bufH: number,
+  dpr: number,
+  hue: number,
+  radius: number
+): SweepGeometry | null {
+  const tile = Math.max(1, Math.round(CELL * dpr))
+  const cols = Math.ceil(bufW / tile)
+  const rows = Math.ceil(bufH / tile)
+  if (cols < 1 || rows < 1) return null
 
-  let ctx: CanvasRenderingContext2D | null = null
+  const cssW = bufW / dpr
+  const cssH = bufH / dpr
+  const cellCss = tile / dpr
+  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, cssH / REF_HEIGHT))
+  const sweep = SWEEP_MS * scale
+  const rise = RISE_MS * scale
+
+  // 圆角矩形的有符号距离：负数在卡内（绝对值 = 到边界的距离），0 = 边界
+  const r = Math.min(radius, cssW / 2, cssH / 2)
+  const halfW = cssW / 2 - r
+  const halfH = cssH / 2 - r
+
+  const layerW = cols * tile
+  const cells: SweepCell[] = []
+  let total = 0
+
+  for (let y = 0; y < rows; y++) {
+    const v = (y + 0.5) / rows
+    for (let x = 0; x < cols; x++) {
+      const u = (x + 0.5) / cols
+      const dx = Math.abs((x + 0.5) * cellCss - cssW / 2) - halfW
+      const dy = Math.abs((y + 0.5) * cellCss - cssH / 2) - halfH
+      const distance =
+        Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r
+      const edge = clamp(1 + distance / EDGE_BAND) ** 2
+      const phase = 18 * Math.sin(u * 9 + v * 3) + 12 * Math.cos(v * 11 - u * 6)
+
+      // 波自下而上（v=0 在顶部 → 峰值最晚）；边缘一圈与两翼稍滞后
+      const peak =
+        (1 - v) * sweep +
+        edge * EDGE_DELAY_MS * scale +
+        (2 * u - 1) ** 4 * 80 * scale +
+        phase * scale
+      const tail = (TRAIL_MS + edge * EDGE_TRAIL_MS) * scale
+
+      const tone = hue + u * HUE_SPREAD + 18 * v + phase * 0.45
+      const channel = (shift: number) => clamp(Math.abs(((tone + shift + 720) % 360) / 60 - 3) - 1)
+
+      cells.push({
+        offset: (y * tile * layerW + x * tile) * 4,
+        peak,
+        tail,
+        seed: Math.imul(y * cols + x + 1, 2654435761) >>> 16,
+        r: channel(0),
+        g: channel(240),
+        b: channel(120),
+      })
+      if (peak + tail > total) total = peak + tail
+    }
+  }
+
+  return { tile, layerW, layerH: rows * tile, cells, rise, total }
+}
+
+export function useCardAsciiMotion(opts: UseCardAsciiMotionOptions): UseCardAsciiMotionReturn {
+  const playing = ref(false)
+
   let rafId = 0
-  let running = false
-  /** 动画起点：reduced-motion 时把起点设成「现在」，第一帧就是 t=0 的静止画面 */
-  let startAt = 0
-  /** 下一帧允许绘制的时刻（30fps 节拍器；rAF 仍按显示器刷新率跑，只是少画几帧） */
-  let nextAt = 0
-  let cssW = 0
-  let cssH = 0
-  let cols = 0
-  let rows = 0
-  /** 每档亮度的格子坐标（[x0, y0, x1, y1, …]，扁平数组复用，避免每帧造上千个对象） */
-  let buckets: number[][] = []
-  let primary = FALLBACK_PRIMARY
-  let dim = FALLBACK_DIM
-  /**
-   * 整体浓淡系数（`--nm-card-motion-opacity`，缺省 1）。
-   *
-   * 字符波是装饰，浓淡是口味问题：卡片里塞满小字时可能想压到 0.5。
-   * 走自定义属性而不是新 prop，一来不必为「调淡一点」加组件 API，
-   * 二来消费方能在样式表里按上下文覆盖。与配色一起在主题观察器里重读。
-   */
-  let opacityScale = 1
-  let inView = true
-
-  let resizeObserver: ResizeObserver | null = null
-  let intersectionObserver: IntersectionObserver | null = null
-  let themeObserver: MutationObserver | null = null
-
-  /**
-   * 指针涟漪。canvas 是 `pointer-events: none` 的背景层，收不到事件，
-   * 所以监听挂在宿主（卡片根）上，坐标换算成 canvas 内的 CSS px。
-   */
-  const pointer = { x: 0, y: 0, strength: 0 }
-
-  function readColors(): void {
-    const el = opts.host.value
-    if (!el || typeof window === 'undefined') return
-    const style = getComputedStyle(el)
-    primary = style.getPropertyValue('--nm-primary-color').trim() || FALLBACK_PRIMARY
-    dim = style.getPropertyValue('--nm-text-placeholder').trim() || FALLBACK_DIM
-    const rawScale = Number.parseFloat(style.getPropertyValue('--nm-card-motion-opacity'))
-    opacityScale = Number.isFinite(rawScale) && rawScale >= 0 ? rawScale : 1
-  }
-
-  /** 量宿主盒子 → 按 DPR 放大后备缓冲区 → 重算网格。尺寸未变时不重来（避免每帧重建） */
-  function resize(): void {
-    const el = opts.host.value
-    const c = ctx
-    if (!el || !c || typeof window === 'undefined') return
-    const rect = el.getBoundingClientRect()
-    const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1)
-    if (rect.width < CELL || rect.height < CELL) {
-      // 卡片被隐藏（display:none）或还没排版：清空并放弃这一轮。
-      // 清屏前先把 transform 归位——后备缓冲区是物理像素，带着 DPR 缩放去清会清不干净。
-      cssW = 0
-      cssH = 0
-      c.setTransform(1, 0, 0, 1, 0, 0)
-      c.clearRect(0, 0, c.canvas.width, c.canvas.height)
-      return
-    }
-    cssW = rect.width
-    cssH = rect.height
-    cols = Math.max(1, Math.ceil(cssW / CELL))
-    rows = Math.max(1, Math.ceil(cssH / CELL))
-    const bufW = Math.round(cssW * dpr)
-    const bufH = Math.round(cssH * dpr)
-    if (c.canvas.width !== bufW || c.canvas.height !== bufH) {
-      c.canvas.width = bufW
-      c.canvas.height = bufH
-    }
-    // 只 setTransform 一次：之后所有绘制都用 CSS px 坐标，DPR 缩放交给它
-    c.setTransform(dpr, 0, 0, dpr, 0, 0)
-    if (buckets.length !== LEVELS) {
-      buckets = Array.from({ length: LEVELS }, () => [])
-    }
-  }
-
-  function paint(now: number): void {
-    const c = ctx
-    // buckets 与网格同生共死：没初始化过（尺寸为 0 / 已卸载）就没有可画的
-    if (!c || cssW < CELL || cssH < CELL || buckets.length !== LEVELS) return
-    c.clearRect(0, 0, cssW, cssH)
-
-    const t = ((now - startAt) / 1000) * 0.55
-    for (const bucket of buckets) bucket.length = 0
-
-    const rippleOn = pointer.strength > 0.01
-    const radius = Math.min(cssW, cssH) * POINTER_RADIUS
-    const radius2 = radius * radius
-
-    for (let y = 0; y < rows; y++) {
-      const cy = (y + 0.5) * CELL
-      const v = (y + 0.5) / rows
-      for (let x = 0; x < cols; x++) {
-        const u = (x + 0.5) / cols
-        let lum = fieldLum(u, v, t)
-        if (rippleOn) {
-          const dx = (x + 0.5) * CELL - pointer.x
-          const dy = cy - pointer.y
-          const d2 = dx * dx + dy * dy
-          if (d2 < radius2) lum += (1 - d2 / radius2) * pointer.strength * 0.75
-        }
-        if (lum < MIN_LUM) continue
-        if (lum > 1) lum = 1
-        const level = Math.min(LEVELS - 1, Math.floor(lum * LEVELS))
-        buckets[level].push(x, y)
-      }
-    }
-
-    c.textAlign = 'center'
-    c.textBaseline = 'middle'
-    c.font = `${Math.round(CELL * GLYPH_RATIO)}px ui-monospace, SFMono-Regular, Menlo, monospace`
-
-    // 按档批量画：fillStyle / fillText 的字体状态每档只设一次，
-    // 而不是逐格设（950 格逐格改样式会把主线程吃满）。
-    for (let level = 0; level < LEVELS; level++) {
-      const cells = buckets[level]
-      if (cells.length === 0) continue
-      const ratio = (level + 1) / LEVELS
-      c.globalAlpha = Math.min(1, (0.1 + ratio * 0.42) * opacityScale)
-      c.fillStyle = ratio > 0.66 ? primary : dim
-      const glyph = GLYPHS[Math.min(GLYPHS.length - 1, Math.round(ratio * (GLYPHS.length - 1)))]
-      for (let i = 0; i < cells.length; i += 2) {
-        c.fillText(glyph, (cells[i] + 0.5) * CELL, (cells[i + 1] + 0.5) * CELL)
-      }
-    }
-    c.globalAlpha = 1
-  }
-
-  function loop(now: number): void {
-    rafId = 0
-    if (!running) return
-    if (now >= nextAt) {
-      nextAt = now + 1000 / IDLE_FPS
-      if (pointer.strength > 0.01) pointer.strength *= POINTER_DECAY
-      else pointer.strength = 0
-      paint(now)
-    }
-    rafId = requestAnimationFrame(loop)
-  }
-
-  function start(): void {
-    if (running || typeof requestAnimationFrame !== 'function') return
-    running = true
-    startAt = performance.now()
-    nextAt = 0
-    rafId = requestAnimationFrame(loop)
-  }
+  /** 动画起点。首帧的 rAF 时间戳就是起点，用 -1 当「还没开始」的哨兵 */
+  let startAt = -1
+  let ctx: CanvasRenderingContext2D | null = null
+  let ink: CanvasRenderingContext2D | null = null
+  let image: ImageData | null = null
+  let geo: SweepGeometry | null = null
+  let masks: Float32Array[] = []
+  /** 播放请求的序号：连点两次只让最后一次生效（上一次的 nextTick 回调作废） */
+  let token = 0
 
   function stop(): void {
-    running = false
-    if (rafId) {
-      cancelAnimationFrame(rafId)
-      rafId = 0
-    }
-    pointer.strength = 0
-  }
-
-  /** 静止的一帧。reduced-motion 用它代替循环，主题切换时也用它刷新配色 */
-  function paintStatic(): void {
-    stop()
-    resize()
-    startAt = performance.now()
-    paint(startAt)
-  }
-
-  function onPointerMove(event: PointerEvent): void {
-    const el = opts.host.value
-    if (!el || isReducedMotion.value) return
-    const rect = el.getBoundingClientRect()
-    pointer.x = event.clientX - rect.left
-    pointer.y = event.clientY - rect.top
-    pointer.strength = 1
-    // 静止降级下没有循环在跑，靠事件补一帧，指针涟漪才跟得上手
-    if (!running) start()
-  }
-
-  function onPointerLeave(): void {
-    pointer.strength = 0
-  }
-
-  function observe(): void {
-    const el = opts.host.value
-    if (!el || typeof window === 'undefined') return
-
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver?.disconnect()
-      resizeObserver = new ResizeObserver(() => {
-        resize()
-        if (!running) paintStatic()
-      })
-      resizeObserver.observe(el)
-    }
-
-    if (typeof IntersectionObserver !== 'undefined') {
-      intersectionObserver?.disconnect()
-      intersectionObserver = new IntersectionObserver(
-        entries => {
-          const entry = entries[0]
-          if (!entry) return
-          inView = entry.isIntersecting
-          if (inView && !isReducedMotion.value) start()
-          else stop()
-        },
-        { rootMargin: '80px' }
-      )
-      intersectionObserver.observe(el)
-    }
-
-    // canvas 拿不到 CSS 变量继承，配色只能主动重读；主题切换是根节点属性变化
-    if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
-      themeObserver?.disconnect()
-      themeObserver = new MutationObserver(() => {
-        readColors()
-        if (!running) paintStatic()
-      })
-      themeObserver.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ['data-theme', 'class', 'style'],
-      })
-    }
-
-    el.addEventListener('pointermove', onPointerMove)
-    el.addEventListener('pointerleave', onPointerLeave)
-  }
-
-  function teardown(): void {
-    stop()
-    resizeObserver?.disconnect()
-    resizeObserver = null
-    intersectionObserver?.disconnect()
-    intersectionObserver = null
-    themeObserver?.disconnect()
-    themeObserver = null
-    const el = opts.host.value
-    if (el) {
-      el.removeEventListener('pointermove', onPointerMove)
-      el.removeEventListener('pointerleave', onPointerLeave)
-    }
+    if (rafId) cancelAnimationFrame(rafId)
+    rafId = 0
+    startAt = -1
     ctx = null
+    ink = null
+    image = null
+    geo = null
+  }
+
+  /** 一场结束：停循环 + 摘画布（组件看到 playing=false 会把 canvas 从 DOM 摘掉） */
+  function end(): void {
+    stop()
+    playing.value = false
   }
 
   /**
-   * 单一入口：canvas 出现 / 启用状态 / 降级偏好任一变化时整体重建。
+   * 画一帧（t = 自播放起的毫秒数）。
    *
-   * `flush: 'post'` 是必需的 —— canvas 由 `v-if` 控制，回调必须等 DOM 落地之后
-   * 才能拿到元素；否则会在「开关刚打开、canvas 还没插进文档」的那一帧里失败。
+   * 每格先算「还有多亮」：波前未到按二次方淡入，过峰按四次方衰减；再拿噪声挑一个字形的
+   * 亮度模板（预栅格化的 alpha 数组），把 tile×tile 个像素直接写进 ImageData，最后整张
+   * `putImageData` 到离屏层、1:1 贴到画布上。
    */
-  watch(
-    [opts.canvas, opts.active, isReducedMotion],
-    ([canvasEl, active]) => {
-      teardown()
-      if (!canvasEl || !active) return
-      const c = canvasEl.getContext('2d')
-      if (!c) return
-      ctx = c
-      readColors()
-      resize()
-      observe()
-      if (isReducedMotion.value) paintStatic()
-      else if (inView) start()
-    },
-    { flush: 'post', immediate: true }
-  )
+  function paint(t: number): void {
+    const c = ctx
+    const inkCtx = ink
+    const img = image
+    if (!c || !inkCtx || !img || !geo || masks.length === 0) return
 
-  onBeforeUnmount(teardown)
+    const pixels = img.data
+    pixels.fill(0)
+    const tick = Math.floor(t / NOISE_TICK_MS)
+    const tile = geo.tile
+    const stride = geo.layerW * 4
+    const lastMask = masks.length - 1
+
+    for (const cell of geo.cells) {
+      const age = t - cell.peak
+      const strength = age < 0 ? clamp(1 + age / geo.rise) ** 2 : clamp(1 - age / cell.tail) ** 4
+      if (strength < MIN_STRENGTH) continue
+      const noise = Math.imul(cell.seed ^ tick, 1597334677) >>> 16
+      const mask = masks[Math.min(lastMask, Math.floor(strength * 5 + (noise % 5)))]
+      const alpha = Math.min(1, strength * 1.65) * 255
+      const light = 0.7 + (noise % 41) * 0.01
+      for (let row = 0; row < tile; row++) {
+        let p = cell.offset + row * stride
+        for (let col = 0; col < tile; col++) {
+          const mark = mask[row * tile + col]
+          const base = 13 + mark * 124
+          const color = (26 + mark * 217) * light
+          pixels[p++] = base + color * cell.r
+          pixels[p++] = base + color * cell.g
+          pixels[p++] = base + color * cell.b
+          pixels[p++] = alpha
+        }
+      }
+    }
+
+    inkCtx.putImageData(img, 0, 0)
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height)
+    c.drawImage(inkCtx.canvas, 0, 0)
+  }
+
+  function frame(now: number): void {
+    if (!geo) return
+    if (startAt < 0) startAt = now
+    const t = now - startAt
+    if (t >= geo.total) {
+      end()
+      return
+    }
+    paint(t)
+    rafId = requestAnimationFrame(frame)
+  }
+
+  /** 真正开播：量盒子、按 DPR 开缓冲区、建几何与离屏层，排第一帧 */
+  function begin(): void {
+    stop()
+    const canvas = opts.canvas.value
+    const host = opts.host.value
+    if (!canvas || !host || typeof window === 'undefined') return
+    // 卡片被隐藏（display:none）或还没排版：不播，也别把画布留在 DOM 里
+    const rect = host.getBoundingClientRect()
+    if (rect.width < CELL || rect.height < CELL) {
+      end()
+      return
+    }
+    const c = canvas.getContext('2d')
+    if (!c) {
+      end()
+      return
+    }
+
+    const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1)
+    const bufW = Math.max(1, Math.round(rect.width * dpr))
+    const bufH = Math.max(1, Math.round(rect.height * dpr))
+    canvas.width = bufW
+    canvas.height = bufH
+
+    const tile = Math.max(1, Math.round(CELL * dpr))
+    const glyphs = glyphMasks(tile)
+    if (glyphs.length === 0) {
+      end()
+      return
+    }
+
+    const radius = Number.parseFloat(getComputedStyle(host).borderTopLeftRadius) || 0
+    const geometry = buildGeometry(bufW, bufH, dpr, readThemeHue(host), radius)
+    if (!geometry) {
+      end()
+      return
+    }
+
+    const layer = document.createElement('canvas')
+    layer.width = geometry.layerW
+    layer.height = geometry.layerH
+    const inkCtx = layer.getContext('2d')
+    if (!inkCtx) {
+      end()
+      return
+    }
+
+    masks = glyphs
+    geo = geometry
+    ctx = c
+    ink = inkCtx
+    image = inkCtx.createImageData(geometry.layerW, geometry.layerH)
+    startAt = -1
+    rafId = requestAnimationFrame(frame)
+  }
+
+  /**
+   * 播放一次。
+   *
+   * `playing` 由 `v-if` 控制画布挂载，所以要先把它翻成 true、等 DOM 落地后再开播
+   * （同一个 tick 里连调两次只有最后一次生效）。
+   */
+  function play(): void {
+    if (prefersReducedMotion()) return
+    const mine = ++token
+    playing.value = true
+    void nextTick(() => {
+      if (mine !== token) return
+      begin()
+    })
+  }
+
+  onBeforeUnmount(() => {
+    token += 1
+    stop()
+  })
+
+  return { playing, play }
 }

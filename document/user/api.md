@@ -74,7 +74,7 @@ import { NeumorphismButton, NeumorphismCard, useTheme } from '@echolab-auto/ui-f
 
 ## Vue 组件
 
-本节为主库**基础组件**（`src/components/`，64 个）；组合组件见 [Doc 文档渲染](#doc-文档渲染)；[Chat 聊天面板](#chat-聊天面板) 为纯元组件模块（`src/composites/`）。分类定义见 [组件总览](./components.md#组件分类基础组件与组合组件)。
+本节为主库**基础组件**（`src/components/`，67 个）；组合组件见 [Doc 文档渲染](#doc-文档渲染)；[Chat 聊天面板](#chat-聊天面板) 为纯元组件模块（`src/composites/`）。分类定义见 [组件总览](./components.md#组件分类基础组件与组合组件)。
 
 ### 基础输入
 
@@ -509,7 +509,6 @@ import type {
   CardVariant,
   CardDepth,
   CardGlass,
-  CardMotion,
 } from '@echolab-auto/ui-frame'
 ```
 
@@ -520,9 +519,10 @@ import type {
 | radius    | `number`                       | `24`    | 圆角半径（px 像素值）                                                                                                                                                                                                    |
 | noPadding | `boolean`                      | `false` | 是否移除内边距                                                                                                                                                                                                           |
 | glass     | `boolean \| CardGlass`         | `false` | 玻璃拟态档位：`float`（悬浮磨砂，同按钮 `variant="glass"`）/ `raised`（磨砂 + 凸起双阴影，同 `"glass-raised"`）/ `pressed`（磨砂 + 凹陷内阴影，同 `"glass-pressed"`）；`true` 等价 `float`；阴影强度跟随 `\|elevation\|` |
-| motion    | `boolean \| CardMotion`        | `false` | 卡面动态效果：`'ascii'`（或 `true`）在内容下方铺一层彩色 ASCII 字符波，`pointer-events: none`；`prefers-reduced-motion` 时降级为一张静止画面。浓淡可用根节点 `--nm-card-motion-opacity`（缺省 `1`）整体缩放              |
 
 **Slots:** `header`, default, `footer`
+
+**Exposes:** `playMotion()` — 在卡面播放一次 ASCII 字符扫掠（`prefers-reduced-motion: reduce` 时什么也不做；见 [components/card.md](./components/card.md)）
 
 **台阶高度对照表：**
 
@@ -537,6 +537,23 @@ import type {
 | -2        | 默认凹陷 | 8px/20px  |
 | -3        | 中强凹陷 | 12px/28px |
 | -4        | 强凹陷   | 16px/36px |
+
+---
+
+#### NeumorphismCodeBlock
+
+```ts
+import { NeumorphismCodeBlock } from '@echolab-auto/ui-frame'
+import type { NeumorphismCodeBlockProps } from '@echolab-auto/ui-frame'
+```
+
+代码块：语言标签 + 行数 + 行号 + 一键复制（`useClipboard` 驱动），内置 `highlightCode` 正则高亮（零依赖）。MarkdownRenderer 的 fenced 代码块即由它挂载渲染。2026-12 由 doc 模块的 `DocCodeBlock` 晋升为通用基础组件并改名。
+
+| Props           | Type      | Default  | Description                   |
+| --------------- | --------- | -------- | ----------------------------- |
+| code            | `string`  | —        | 源代码原文                    |
+| lang            | `string`  | `'text'` | 语言标记（text/plain 不高亮） |
+| showLineNumbers | `boolean` | `true`   | 是否显示行号                  |
 
 ---
 
@@ -1800,21 +1817,6 @@ import {
 ---
 
 ### Doc 元组件（纯 UI 原语）
-
-#### DocCodeBlock
-
-```ts
-import { DocCodeBlock } from '@echolab-auto/ui-frame/doc'
-import type { DocCodeBlockProps } from '@echolab-auto/ui-frame/doc'
-```
-
-代码块卡片：语言标签 + 行数 + 行号 + 一键复制（`useClipboard` 驱动），内置 `highlightCode` 正则高亮。MarkdownRenderer 的代码块即由它挂载渲染。
-
-| Props           | Type      | Default  | Description                   |
-| --------------- | --------- | -------- | ----------------------------- |
-| code            | `string`  | —        | 源代码原文                    |
-| lang            | `string`  | `'text'` | 语言标记（text/plain 不高亮） |
-| showLineNumbers | `boolean` | `true`   | 是否显示行号                  |
 
 #### DocTocNav
 

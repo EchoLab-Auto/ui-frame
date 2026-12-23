@@ -11,6 +11,7 @@ import InputExtraDemo from './InputExtraDemo.vue'
 import FormDemo from './FormDemo.vue'
 import FieldDemo from './FieldDemo.vue'
 import CardDemo from './CardDemo.vue'
+import CodeBlockDemo from './CodeBlockDemo.vue'
 import AvatarDemo from './AvatarDemo.vue'
 import BadgeDemo from './BadgeDemo.vue'
 import TagDemo from './TagDemo.vue'
@@ -33,7 +34,6 @@ import FeedbackExtraDemo from './FeedbackExtraDemo.vue'
 import StatusFeedbackDemo from './StatusFeedbackDemo.vue'
 import ChatFoldDemo from './ChatFoldDemo.vue'
 import ChatComposerDemo from './ChatComposerDemo.vue'
-import DocCodeBlockDemo from './DocCodeBlockDemo.vue'
 import DocTocNavDemo from './DocTocNavDemo.vue'
 import ContainerDemo from './ContainerDemo.vue'
 import GridDemo from './GridDemo.vue'
@@ -44,7 +44,6 @@ import CanvasDemo from './CanvasDemo.vue'
 import LogoDemo from './LogoDemo.vue'
 import ArtDemo from './ArtDemo.vue'
 import AsciiArtDemo from './AsciiArtDemo.vue'
-import AsciiMotionDemo from './AsciiMotionDemo.vue'
 import DecryptDemo from './DecryptDemo.vue'
 import PixelFontDemo from './PixelFontDemo.vue'
 import GraphDemo from './GraphDemo.vue'
@@ -189,6 +188,14 @@ export const demoCategories: DemoCategory[] = [
         badge: '统一台阶高度模型 · 膨胀/下沉悬停 · 玻璃拟态',
         full: true,
         component: CardDemo,
+      },
+      {
+        id: 'code-block',
+        nav: '代码块 CodeBlock',
+        title: 'NeumorphismCodeBlock 代码块',
+        badge: '语法高亮 · 行号 · 一键复制',
+        full: true,
+        component: CodeBlockDemo,
       },
       {
         id: 'avatar',
@@ -374,16 +381,8 @@ export const demoCategories: DemoCategory[] = [
   },
   {
     title: '文档元组件',
-    desc: '@echolab-auto/ui-frame/doc 子路径模块拆出的纯 UI 原语：代码块、目录导航可脱离 MarkdownRenderer 单独使用。整体组合效果见顶部导航「文档组件」页。',
+    desc: '@echolab-auto/ui-frame/doc 子路径模块拆出的纯 UI 原语：目录导航可脱离 MarkdownRenderer 单独使用。整体组合效果见顶部导航「文档组件」页。',
     items: [
-      {
-        id: 'doc-code-block',
-        nav: '代码块 DocCodeBlock',
-        title: 'DocCodeBlock 代码块',
-        badge: '语法高亮 · 行号 · 一键复制',
-        full: true,
-        component: DocCodeBlockDemo,
-      },
       {
         id: 'doc-toc-nav',
         nav: '目录导航 DocTocNav',
@@ -473,14 +472,6 @@ export const demoCategories: DemoCategory[] = [
         badge: '图片 → 点阵 · 字符画 / 波点两种蒙版 · 实时调参',
         full: true,
         component: AsciiArtDemo,
-      },
-      {
-        id: 'ascii-motion',
-        nav: '字符转场 ASCII Motion',
-        title: 'ASCII Motion 字符转场',
-        badge: '登机牌 · 生产发布 · 加入团队',
-        full: true,
-        component: AsciiMotionDemo,
       },
       {
         id: 'decrypt-text',

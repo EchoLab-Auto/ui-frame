@@ -18,6 +18,7 @@ link:
     'comp-select | Select | r>l',
     'comp-art | Art | r>l',
     'comp-ascii-art | 字符画 | r>l',
+    'comp-code-block | 代码块 | r>l',
     'comp-pixel-font | 像素字体 | r>l',
     'comp-graph-view | 节点图 | r>l',
     'comp-doc | 文档组件 | r>l',
@@ -77,7 +78,7 @@ link:
 
 > 本文档按功能分类介绍 `@echolab-auto/ui-frame` 的全部组件：每个组件的职责、关键 props 与特有亮点。完整的 Props/Events/Slots 表格见 [API 参考](./api.md)，动画与交互的通用机制见 [动画效果](./animation.md) 与 [交互效果](./interaction.md)。
 
-主库全局注册 **64 个组件**（`app.use(NeumorphismUI)` 后全部可用）；Chat 聊天面板与 Doc 文档渲染为独立模块，经子路径 `@echolab-auto/ui-frame/chat`、`@echolab-auto/ui-frame/doc` 引入。
+主库全局注册 **67 个组件**（`app.use(NeumorphismUI)` 后全部可用）；Chat 聊天面板与 Doc 文档渲染为独立模块，经子路径 `@echolab-auto/ui-frame/chat`、`@echolab-auto/ui-frame/doc` 引入。
 
 ---
 
@@ -87,10 +88,10 @@ link:
 
 | 分类         | 定义                                                                                    | 判定标准                                                                                                                         | 代码位置                                                                      | 示例                                                                               |
 | ------------ | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| **基础组件** | 单一职责、自包含的 UI 原子/分子，是本库的最小可复用单元                                 | 仅靠 props / slots / events 通信；不消费任何领域数据契约；无外部副作用（不发网络请求、不读写宿主业务状态）；可与其他组件任意组合 | `src/components/`（主入口，`app.use(NeumorphismUI)` 全局注册 64 个）          | `NeumorphismButton`、`NeumorphismInput`、[`NeumorphismCard`](./components/card.md) |
+| **基础组件** | 单一职责、自包含的 UI 原子/分子，是本库的最小可复用单元                                 | 仅靠 props / slots / events 通信；不消费任何领域数据契约；无外部副作用（不发网络请求、不读写宿主业务状态）；可与其他组件任意组合 | `src/components/`（主入口，`app.use(NeumorphismUI)` 全局注册 67 个）          | `NeumorphismButton`、`NeumorphismInput`、[`NeumorphismCard`](./components/card.md) |
 | **组合组件** | 由若干基础组件 + headless composable 拼装而成，消费领域数据契约、交付一个完整场景的组件 | 消费领域数据契约（如 `ProDocNode` 文档树）；纯渲染层——不持业务状态、不发网络请求，用户意图经事件上交宿主持久化                   | `src/composites/`（doc 文档渲染，经子路径 `@echolab-auto/ui-frame/doc` 引入） | `DocViewer`、`DocEditor`、`MarkdownRenderer`                                       |
 
-> **元组件**：领域模块内部拆出的纯 UI 原语（`DocCodeBlock`、`DocTocNav` 等）——零领域类型、slot 驱动，性质上属于基础组件，随所在模块经子路径导出，可脱离组合组件自由组装（chat 模块 2026-10-13 起收敛为纯原子层）。
+> **元组件**：领域模块内部拆出的纯 UI 原语（`DocTocNav`、`TocNodeItem` 等）——零领域类型、slot 驱动，性质上属于基础组件，随所在模块经子路径导出，可脱离组合组件自由组装（chat 模块 2026-10-13 起收敛为纯原子层）。代码块 `DocCodeBlock` 2026-12 已晋升为通用基础组件 [`NeumorphismCodeBlock`](./components/code-block.md)，不再属于 doc 模块。
 
 代码层面同样按此分类组织：`src/components/` 只含基础组件，组合组件集中于 `src/composites/`；各 barrel 导出处以 `@category` JSDoc 标记，**doc 模块**额外导出 `componentCategories` 元数据（`composite` / `meta` 两个清单）。
 
@@ -108,7 +109,7 @@ link:
 
 ---
 
-## 一、基础组件（64 个）
+## 一、基础组件（67 个）
 
 主库 `src/components/` 全局注册的全部组件，按功能分组如下。
 
@@ -161,23 +162,24 @@ link:
 
 ### 数据展示
 
-| 组件                                                                                      | 职责                             | 关键 props                                                                                        | 亮点                                                                                                                         |
-| ----------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| [`NeumorphismCard`](./components/card.md)                                                 | 卡片容器（台阶高度模型核心载体） | `elevation`（-4~4）、`radius`（px）、`hoverable`（bulge/sink）、`glass`、`motion`（ASCII 字符波） | 悬停 ±2 高度动效；玻璃拟态模式；可选 ASCII 字符波底纹（reduced-motion 降级静止）；`variant`/`depth` 已废弃，请用 `elevation` |
-| [`NeumorphismTable`](./components/table.md)                                               | 数据表格                         | `data`、`columns`、`rowKey`、`selectable`、`selectedKeys`、`striped`                              | headless `useTable` 驱动排序/选择状态机；表头键盘可排序                                                                      |
-| [`NeumorphismList`](./components/list.md)                                                 | 通用列表                         | `items`、`bordered`、`split`、`hoverable`                                                         | `header`/`footer`/`empty` 插槽齐全                                                                                           |
-| [`NeumorphismVirtualList`](./components/virtual-list.md)                                  | 虚拟滚动长列表                   | `items`、`itemHeight`（默认 40）、`overscan`（默认 5）                                            | 窗口化渲染，只渲染可视区；`scrollTo` 方法                                                                                    |
-| [`NeumorphismTree`](./components/tree.md) / [`NeumorphismTreeNode`](./components/tree.md) | 树形控件                         | `data`、`selectedKeys`/`expandedKeys`（v-model）、`showSearch`、`multiple`                        | 搜索高亮过滤；键盘导航                                                                                                       |
-| [`NeumorphismAvatar`](./components/avatar.md)                                             | 头像                             | `src`、`initials`、`icon`、`size`、`shape`                                                        | 图片/首字母/图标三态回退                                                                                                     |
-| [`NeumorphismBadge`](./components/badge.md)                                               | 角标/红点                        | `value`、`max`、`dot`、`showZero`                                                                 | 超出 max 显示「max+」                                                                                                        |
-| [`NeumorphismTag`](./components/tag.md)                                                   | 标签                             | `variant`（default/primary/success/warning/error/info）、`closable`                               | 六种语义色                                                                                                                   |
-| [`NeumorphismProgress`](./components/progress.md)                                         | 进度条（线性/环形）              | `modelValue`、`type`、`variant`、`effect`（pulse/flow/wave/stripes/sparkle）、`indeterminate`     | 6 种动效；SVG 环形；不定态动画                                                                                               |
-| [`NeumorphismSkeleton`](./components/skeleton.md)                                         | 骨架屏                           | `variant`（text/circle/rect）、`animation`（pulse/wave/none）、`count`                            | 两种占位动画                                                                                                                 |
-| [`NeumorphismEmpty`](./components/empty.md)                                               | 空状态占位                       | `image`、`description`、`size`                                                                    | 自定义插图插槽                                                                                                               |
-| [`NeumorphismSpinner`](./components/spinner.md)                                           | 加载指示器                       | `size`（档位或像素值）、`label`                                                                   | 遵循 reduced-motion                                                                                                          |
-| [`NeumorphismStatusDot`](./components/status-dot.md)                                      | 状态点                           | `status`（online/offline/busy/connecting）、`pulse`                                               | 呼吸脉冲动画                                                                                                                 |
-| [`NeumorphismDivider`](./components/divider.md)                                           | 分割线                           | `direction`、`align`、`dashed`、`inset`                                                           | 文案对齐                                                                                                                     |
-| [`NeumorphismCollapse`](./components/collapse.md)                                         | 折叠面板                         | `modelValue`、`accordion`、`items`                                                                | 手风琴互斥模式                                                                                                               |
+| 组件                                                                                      | 职责                             | 关键 props                                                                                    | 亮点                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`NeumorphismCard`](./components/card.md)                                                 | 卡片容器（台阶高度模型核心载体） | `elevation`（-4~4）、`radius`（px）、`hoverable`（bulge/sink）、`glass`；暴露 `playMotion()`  | 悬停 ±2 高度动效；玻璃拟态模式；`playMotion()` 按需播放 ASCII 字符扫掠（播完自摘画布，reduced-motion 不播）；`variant`/`depth` 已废弃，请用 `elevation` |
+| [`NeumorphismCodeBlock`](./components/code-block.md)                                      | 代码块                           | `code`、`lang`、`showLineNumbers`                                                             | 自研 `highlightCode` 零依赖正则高亮（注释按语言族分发）；行号可关；一键复制（`useClipboard`）                                                           |
+| [`NeumorphismTable`](./components/table.md)                                               | 数据表格                         | `data`、`columns`、`rowKey`、`selectable`、`selectedKeys`、`striped`                          | headless `useTable` 驱动排序/选择状态机；表头键盘可排序                                                                                                 |
+| [`NeumorphismList`](./components/list.md)                                                 | 通用列表                         | `items`、`bordered`、`split`、`hoverable`                                                     | `header`/`footer`/`empty` 插槽齐全                                                                                                                      |
+| [`NeumorphismVirtualList`](./components/virtual-list.md)                                  | 虚拟滚动长列表                   | `items`、`itemHeight`（默认 40）、`overscan`（默认 5）                                        | 窗口化渲染，只渲染可视区；`scrollTo` 方法                                                                                                               |
+| [`NeumorphismTree`](./components/tree.md) / [`NeumorphismTreeNode`](./components/tree.md) | 树形控件                         | `data`、`selectedKeys`/`expandedKeys`（v-model）、`showSearch`、`multiple`                    | 搜索高亮过滤；键盘导航                                                                                                                                  |
+| [`NeumorphismAvatar`](./components/avatar.md)                                             | 头像                             | `src`、`initials`、`icon`、`size`、`shape`                                                    | 图片/首字母/图标三态回退                                                                                                                                |
+| [`NeumorphismBadge`](./components/badge.md)                                               | 角标/红点                        | `value`、`max`、`dot`、`showZero`                                                             | 超出 max 显示「max+」                                                                                                                                   |
+| [`NeumorphismTag`](./components/tag.md)                                                   | 标签                             | `variant`（default/primary/success/warning/error/info）、`closable`                           | 六种语义色                                                                                                                                              |
+| [`NeumorphismProgress`](./components/progress.md)                                         | 进度条（线性/环形）              | `modelValue`、`type`、`variant`、`effect`（pulse/flow/wave/stripes/sparkle）、`indeterminate` | 6 种动效；SVG 环形；不定态动画                                                                                                                          |
+| [`NeumorphismSkeleton`](./components/skeleton.md)                                         | 骨架屏                           | `variant`（text/circle/rect）、`animation`（pulse/wave/none）、`count`                        | 两种占位动画                                                                                                                                            |
+| [`NeumorphismEmpty`](./components/empty.md)                                               | 空状态占位                       | `image`、`description`、`size`                                                                | 自定义插图插槽                                                                                                                                          |
+| [`NeumorphismSpinner`](./components/spinner.md)                                           | 加载指示器                       | `size`（档位或像素值）、`label`                                                               | 遵循 reduced-motion                                                                                                                                     |
+| [`NeumorphismStatusDot`](./components/status-dot.md)                                      | 状态点                           | `status`（online/offline/busy/connecting）、`pulse`                                           | 呼吸脉冲动画                                                                                                                                            |
+| [`NeumorphismDivider`](./components/divider.md)                                           | 分割线                           | `direction`、`align`、`dashed`、`inset`                                                       | 文案对齐                                                                                                                                                |
+| [`NeumorphismCollapse`](./components/collapse.md)                                         | 折叠面板                         | `modelValue`、`accordion`、`items`                                                            | 手风琴互斥模式                                                                                                                                          |
 
 ---
 
@@ -275,7 +277,6 @@ link:
 | `MarkdownRenderer`        | Markdown 渲染器     | 目录 scroll-spy；内嵌 prodoc-flow 流程图；`docLink` 文档内跳转 |
 | `MarkdownEditor`          | Markdown 编辑器     | 格式化工具栏；**自动保存**（默认 30s）                         |
 | `DocFlowCanvas`           | 流程图画布          | 节点可拖拽，松手发 `nodeMove` 由宿主持久化                     |
-| `DocCodeBlock`            | 代码块              | 自研 `highlightCode` 高亮；行号可关                            |
 | `DocTocNav`               | 目录导航            | scroll-spy 驱动高亮；多实例可共享折叠状态                      |
 
 ---

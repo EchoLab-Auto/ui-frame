@@ -21,7 +21,7 @@ import NeumorphismUI from '@echolab-auto/ui-frame'
 import '@echolab-auto/ui-frame/dist/style.css'
 
 const app = createApp(App)
-app.use(NeumorphismUI) // 全局注册所有 64 个组件
+app.use(NeumorphismUI) // 全局注册所有 67 个组件
 app.mount('#app')
 ```
 
@@ -109,7 +109,7 @@ const { theme, isDark, toggleTheme } = provideTheme()
 
 ---
 
-## 4. 完整组件目录（64 个）
+## 4. 完整组件目录（67 个）
 
 以下为主库全局注册的**基础组件**（`src/components/`）；**组合组件**（Doc 文档渲染）与**纯元组件模块**（Chat 聊天面板，位于 `src/composites/`）经子路径 `@echolab-auto/ui-frame/doc`、`/chat` 引入，分类定义见 [组件总览](./components.md#组件分类基础组件与组合组件)。
 
@@ -136,11 +136,12 @@ const { theme, isDark, toggleTheme } = provideTheme()
 | `NeumorphismFormItem`   | 表单项   | `prop`, `label`, `required`, `rules`            |
 | `NeumorphismDatePicker` | 日期选择 | `v-model`(Date), `format`, `minDate`, `maxDate` |
 
-### 数据展示（10 个）
+### 数据展示（11 个）
 
 | 组件                     | 用途      | 核心 Props                                                                   |
 | ------------------------ | --------- | ---------------------------------------------------------------------------- |
 | `NeumorphismCard`        | 卡片容器  | `elevation`(-4~4), `hoverable`(bulge\|sink), `radius`(px)                    |
+| `NeumorphismCodeBlock`   | 代码块    | `code`, `lang`, `showLineNumbers`                                            |
 | `NeumorphismAvatar`      | 头像      | `src`, `size`, `shape`(circle\|rounded), `initials`                          |
 | `NeumorphismBadge`       | 角标/红点 | `value`, `dot`, `max`, `color`                                               |
 | `NeumorphismTag`         | 标签      | `variant`(default\|primary\|success\|...), `size`, `rounded`                 |

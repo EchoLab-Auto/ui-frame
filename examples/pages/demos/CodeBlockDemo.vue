@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { DemoPlayground, DemoField } from '../../demo'
-import { DocCodeBlock } from '../../../src/composites/doc'
 
 type CodeLang = 'ts' | 'bash' | 'json' | 'vue'
 
@@ -64,7 +63,7 @@ const snippet = computed(() => {
   const attrs = [':code="code"', `lang="${codeLang.value}"`]
   // showLineNumbers 默认 true，只有关掉时才需要写出来
   if (!codeShowLineNumbers.value) attrs.push(':show-line-numbers="false"')
-  return `<DocCodeBlock ${attrs.join(' ')} />`
+  return `<NeumorphismCodeBlock ${attrs.join(' ')} />`
 })
 </script>
 
@@ -72,7 +71,7 @@ const snippet = computed(() => {
   <div class="demo-block">
     <h4 class="demo-label">展示 + 配置（左侧实时预览，右侧调整参数）</h4>
     <DemoPlayground :snippet="snippet" :stage-switch="false">
-      <DocCodeBlock
+      <NeumorphismCodeBlock
         :code="codeContent"
         :lang="codeLang"
         :show-line-numbers="codeShowLineNumbers"

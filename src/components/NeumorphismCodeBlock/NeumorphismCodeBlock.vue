@@ -4,7 +4,14 @@ import { useLocale } from '@/composables/useLocale'
 import { useClipboard } from '@/composables/useClipboard'
 import { highlightCode } from './highlight'
 
-export interface DocCodeBlockProps {
+/**
+ * 代码块——语言标签 + 行数 + 行号 + 一键复制，内置零依赖的 `highlightCode` 正则高亮。
+ *
+ * 通用组件（不限于文档场景）：`MarkdownRenderer` 的 fenced 代码块就是挂它渲染的；
+ * 任何要展示一段带语法着色源码的地方都可以直接用它。
+ * 源码：`src/components/NeumorphismCodeBlock/`。
+ */
+export interface NeumorphismCodeBlockProps {
   /** 源代码原文 */
   code: string
   /** 语言标记（fence 标识，如 ts / bash；text 与 plain 不高亮） */
@@ -13,7 +20,7 @@ export interface DocCodeBlockProps {
   showLineNumbers?: boolean
 }
 
-const props = withDefaults(defineProps<DocCodeBlockProps>(), {
+const props = withDefaults(defineProps<NeumorphismCodeBlockProps>(), {
   lang: 'text',
   showLineNumbers: true,
 })
@@ -25,36 +32,39 @@ const language = computed(() => props.lang || 'text')
 const highlighted = computed(() => highlightCode(props.code, props.lang))
 const lineCount = computed(() => props.code.split('\n').length)
 
+// locale 键名沿用 markdownCode*（历史上只有文档模块用它）——改键名会破坏
+// 消费方按 key 写的 locale 覆盖，不值得为名字一致性付这个代价。
 const copyLabel = computed(() => (copied.value ? t('markdownCodeCopied') : t('markdownCodeCopy')))
 </script>
 
 <template>
-  <div class="code-block-wrapper doc-code-block">
-    <div class="code-block-header">
-      <span class="code-lang">{{ language }}</span>
-      <span class="code-lines">{{ lineCount }} lines</span>
+  <div class="nm-code-block">
+    <div class="nm-code-block__header">
+      <span class="nm-code-block__lang">{{ language }}</span>
+      <span class="nm-code-block__lines">{{ lineCount }} lines</span>
       <button
         type="button"
-        class="code-copy-btn"
-        :class="{ copied }"
+        class="nm-code-block__copy"
+        :class="{ 'nm-code-block__copy--copied': copied }"
         :aria-label="copyLabel"
         @click="copy(code)"
       >
         {{ copyLabel }}
       </button>
     </div>
-    <div class="code-block-body">
-      <div v-if="showLineNumbers" class="line-numbers" aria-hidden="true">
-        <span v-for="n in lineCount" :key="n" class="line-num">{{ n }}</span>
+    <div class="nm-code-block__body">
+      <div v-if="showLineNumbers" class="nm-code-block__line-numbers" aria-hidden="true">
+        <span v-for="n in lineCount" :key="n" class="nm-code-block__line-num">{{ n }}</span>
       </div>
-      <pre><code :class="`language-${language}`" v-html="highlighted" /></pre>
+      <pre
+        class="nm-code-block__pre"
+      ><code :class="`language-${language}`" v-html="highlighted" /></pre>
     </div>
   </div>
 </template>
 
-<!-- 全局样式：token-* 类由 highlightCode 字符串产物使用，scoped 无法命中 v-html 内容 -->
-<style>
-.code-block-wrapper {
+<style scoped lang="scss">
+.nm-code-block {
   margin: 0 0 var(--nm-spacing-20) 0;
   border-radius: var(--nm-border-radius-lg);
   overflow: hidden;
@@ -62,7 +72,7 @@ const copyLabel = computed(() => (copied.value ? t('markdownCodeCopied') : t('ma
   border: 1px solid var(--nm-border-subtle);
 }
 
-.code-block-header {
+.nm-code-block__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -70,7 +80,7 @@ const copyLabel = computed(() => (copied.value ? t('markdownCodeCopied') : t('ma
   border-bottom: 1px solid var(--nm-border-subtle);
 }
 
-.code-lang {
+.nm-code-block__lang {
   font-size: var(--nm-font-xs);
   font-weight: 700;
   color: var(--nm-primary-color);
@@ -79,7 +89,7 @@ const copyLabel = computed(() => (copied.value ? t('markdownCodeCopied') : t('ma
   font-family: var(--nm-font-mono);
 }
 
-.code-lines {
+.nm-code-block__lines {
   font-size: var(--nm-font-xs);
   color: var(--nm-text-placeholder);
   font-family: var(--nm-font-mono);
@@ -87,7 +97,7 @@ const copyLabel = computed(() => (copied.value ? t('markdownCodeCopied') : t('ma
   margin-right: var(--nm-spacing-12);
 }
 
-.code-copy-btn {
+.nm-code-block__copy {
   padding: var(--nm-spacing-xs) var(--nm-spacing-10);
   border: none;
   border-radius: var(--nm-border-radius-sm);
@@ -102,28 +112,28 @@ const copyLabel = computed(() => (copied.value ? t('markdownCodeCopied') : t('ma
 }
 
 @media (hover: hover) {
-  .code-copy-btn:hover {
+  .nm-code-block__copy:hover {
     color: var(--nm-primary-color);
   }
 }
 
-.code-copy-btn.copied {
+.nm-code-block__copy--copied {
   background-color: var(--nm-primary-color);
   color: var(--nm-text-on-primary);
 }
 
-.code-copy-btn:focus-visible {
+.nm-code-block__copy:focus-visible {
   outline: 2px solid var(--nm-primary-color);
   outline-offset: 2px;
   border-radius: var(--nm-border-radius-sm);
 }
 
-.code-block-body {
+.nm-code-block__body {
   display: flex;
   overflow-x: auto;
 }
 
-.line-numbers {
+.nm-code-block__line-numbers {
   display: flex;
   flex-direction: column;
   padding: var(--nm-spacing-14) 0 var(--nm-spacing-14) var(--nm-spacing-14);
@@ -132,7 +142,7 @@ const copyLabel = computed(() => (copied.value ? t('markdownCodeCopied') : t('ma
   border-right: 1px solid var(--nm-border-subtle);
 }
 
-.line-num {
+.nm-code-block__line-num {
   font-size: var(--nm-font-sm);
   line-height: 1.65;
   color: var(--nm-text-placeholder);
@@ -142,54 +152,55 @@ const copyLabel = computed(() => (copied.value ? t('markdownCodeCopied') : t('ma
   min-width: 28px;
 }
 
-.code-block-body pre {
+.nm-code-block__pre {
   flex: 1;
   margin: 0;
   padding: var(--nm-spacing-14) var(--nm-spacing-20);
   background: transparent;
   overflow-x: auto;
   box-shadow: none;
+
+  code {
+    display: block;
+    font-size: var(--nm-font-md);
+    line-height: 1.65;
+    font-family: var(--nm-font-mono);
+    background: transparent;
+    padding: 0;
+    box-shadow: none;
+  }
 }
 
-.code-block-body pre code {
-  display: block;
-  font-size: var(--nm-font-md);
-  line-height: 1.65;
-  font-family: var(--nm-font-mono);
-  background: transparent;
-  padding: 0;
-  box-shadow: none;
-}
-
-.token-comment {
+// token-* 由 highlightCode 的字符串产物（v-html）使用，scoped 选择器命中不到 → deep
+:deep(.token-comment) {
   color: var(--nm-code-comment);
   font-style: italic;
 }
-.token-string {
+:deep(.token-string) {
   color: var(--nm-code-string);
 }
-.token-keyword {
+:deep(.token-keyword) {
   color: var(--nm-code-keyword);
   font-weight: 600;
 }
-.token-function {
+:deep(.token-function) {
   color: var(--nm-code-function);
 }
-.token-number {
+:deep(.token-number) {
   color: var(--nm-code-number);
 }
-.token-type {
+:deep(.token-type) {
   color: var(--nm-code-type);
 }
-.token-operator {
+:deep(.token-operator) {
   color: var(--nm-code-operator);
 }
-.token-punctuation {
+:deep(.token-punctuation) {
   color: var(--nm-code-punctuation);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .code-copy-btn {
+  .nm-code-block__copy {
     transition: none;
   }
 }

@@ -555,22 +555,22 @@ describe('MarkdownRenderer', () => {
     expect((items[1].find('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(true)
   })
 
-  it('代码块挂载为 DocCodeBlock 子树（语言标签 + 行号 + 复制按钮）', async () => {
+  it('代码块挂载为 NeumorphismCodeBlock 子树（语言标签 + 行号 + 复制按钮）', async () => {
     const wrapper = mountRenderer('```ts\nconst a = 1\n```')
     await nextTick()
     await nextTick()
-    const block = wrapper.find('.doc-code-block-mount .doc-code-block')
+    const block = wrapper.find('.doc-code-block-mount .nm-code-block')
     expect(block.exists()).toBe(true)
-    expect(block.find('.code-lang').text()).toBe('ts')
-    expect(block.find('.code-copy-btn').exists()).toBe(true)
-    expect(block.findAll('.line-num')).toHaveLength(1)
+    expect(block.find('.nm-code-block__lang').text()).toBe('ts')
+    expect(block.find('.nm-code-block__copy').exists()).toBe(true)
+    expect(block.findAll('.nm-code-block__line-num')).toHaveLength(1)
   })
 
   it('内容追加时同源代码块子树保活（DOM 节点复用，不重建）', async () => {
     const wrapper = mountRenderer('```ts\nconst a = 1\n```')
     await nextTick()
     await nextTick()
-    const blockBefore = wrapper.find('.doc-code-block-mount .doc-code-block')
+    const blockBefore = wrapper.find('.doc-code-block-mount .nm-code-block')
     expect(blockBefore.exists()).toBe(true)
     const elBefore = blockBefore.element
 
@@ -579,7 +579,7 @@ describe('MarkdownRenderer', () => {
     await nextTick()
     await nextTick()
 
-    const blockAfter = wrapper.find('.doc-code-block-mount .doc-code-block')
+    const blockAfter = wrapper.find('.doc-code-block-mount .nm-code-block')
     expect(blockAfter.exists()).toBe(true)
     // DOM 节点同一 → 子树被认领迁移而非卸载重建
     expect(blockAfter.element).toBe(elBefore)
@@ -589,13 +589,13 @@ describe('MarkdownRenderer', () => {
     const wrapper = mountRenderer('```ts\nconst a = 1\n```')
     await nextTick()
     await nextTick()
-    expect(wrapper.find('.doc-code-block').exists()).toBe(true)
+    expect(wrapper.find('.nm-code-block').exists()).toBe(true)
 
     await wrapper.setProps({ content: '# 只剩标题' })
     await nextTick()
     await nextTick()
     await nextTick()
-    expect(wrapper.find('.doc-code-block').exists()).toBe(false)
+    expect(wrapper.find('.nm-code-block').exists()).toBe(false)
     expect(wrapper.find('.doc-code-block-mount pre').exists()).toBe(false)
   })
 

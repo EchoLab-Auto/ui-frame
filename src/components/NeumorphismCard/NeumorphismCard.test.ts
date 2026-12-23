@@ -366,32 +366,46 @@ describe('NeumorphismCard — 超椭圆轮廓（squircle / clipPath）', () => {
 })
 
 // ============================================================
-//  motion（ASCII 字符波底纹）
+//  playMotion()（ASCII 字符扫掠）
 //
 //  契约只看「可观察行为」，不锁实现细节：
-//    1. 默认关 —— 零额外 DOM、零 rAF；
-//    2. 开了才有 canvas，且它排在内容之前（背景层，不能盖住文字）；
-//    3. 真的逐帧往画布上写字（fillText 计数），而不是挂个空 canvas 充数；
-//    4. reduced-motion 只画一帧、不排下一帧；
-//    5. 卸载后不再排帧。
+//    1. 组件不自动播 —— 默认零 canvas、零 rAF；
+//    2. 调了 playMotion() 才挂 canvas，且它排在内容之前（背景层，不能盖住文字）；
+//    3. 真的逐帧把像素写上去（putImageData / drawImage 计数），不是挂个空 canvas；
+//    4. 播完自己收场：摘画布、停循环；
+//    5. 播放中再调一次：从头重来，不会叠出第二条循环；
+//    6. reduced-motion 不播；
+//    7. 卸载后不再排帧。
 // ============================================================
-describe('NeumorphismCard — motion', () => {
+describe('NeumorphismCard — playMotion()', () => {
   let calls: Record<string, number>
   let rafQueue: FrameRequestCallback[]
   let rafHandles: Map<number, FrameRequestCallback>
   let rafSeq = 0
   let frames = 0
 
-  /** canvas 2D 上下文：方法调用计数（以 fillText 当「这一帧画了字」的证据） */
+  /**
+   * canvas 2D 上下文：方法调用计数（以 putImageData 当「这一帧画了」的证据）。
+   * getImageData / createImageData 要返回真数组：字符模板与 ImageData 都要写进它。
+   */
   function stubCanvas(): void {
     calls = {}
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
       this: HTMLCanvasElement
     ) {
+      const blank = (w: number, h: number) => ({
+        data: new Uint8ClampedArray(Math.max(1, w * h) * 4),
+        width: w,
+        height: h,
+      })
       const ctx = new Proxy({ canvas: this } as Record<PropertyKey, unknown>, {
         get: (target, prop) => {
           const own = Reflect.get(target, prop)
           if (own !== undefined) return own
+          if (prop === 'getImageData') {
+            return (_x: number, _y: number, w: number, h: number) => blank(w, h)
+          }
+          if (prop === 'createImageData') return (w: number, h: number) => blank(w, h)
           return () => {
             calls[String(prop)] = (calls[String(prop)] ?? 0) + 1
           }
@@ -447,7 +461,7 @@ describe('NeumorphismCard — motion', () => {
     })) as unknown as typeof window.matchMedia
   }
 
-  /** 尺寸 / 配色 / 观察者全部桩掉：jsdom 没有布局，也没有 canvas */
+  /** 尺寸 / 配色 / 媒体查询全部桩掉：jsdom 没有布局，也没有 canvas */
   function stubEnvironment(reduceMotion = false): void {
     stubCanvas()
     stubAnimationFrame()
@@ -467,23 +481,13 @@ describe('NeumorphismCard — motion', () => {
       getPropertyValue: () => '',
       borderTopLeftRadius: '24px',
     } as unknown as CSSStyleDeclaration)
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe = vi.fn()
-        unobserve = vi.fn()
-        disconnect = vi.fn()
-      }
-    )
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        observe = vi.fn()
-        unobserve = vi.fn()
-        disconnect = vi.fn()
-        takeRecords = vi.fn(() => [])
-      }
-    )
+  }
+
+  /** 调 playMotion 并把「playing 翻 true → DOM 落地 → begin」这一拍走完 */
+  async function playMotion(wrapper: { vm: unknown }): Promise<void> {
+    ;(wrapper.vm as { playMotion: () => void }).playMotion()
+    await nextTick()
+    await nextTick()
   }
 
   beforeEach(() => {
@@ -491,12 +495,11 @@ describe('NeumorphismCard — motion', () => {
   })
 
   afterEach(() => {
-    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
-  it('默认（不传 motion）不渲染 canvas、不动画 —— 零行为变化', async () => {
+  it('默认：不渲染 canvas、不排帧 —— 组件不自动播', async () => {
     const wrapper = mount(NeumorphismCard, { slots: { default: 'Body' } })
     await nextTick()
     expect(wrapper.find('.nm-card__motion').exists()).toBe(false)
@@ -504,109 +507,101 @@ describe('NeumorphismCard — motion', () => {
     expect(rafQueue).toHaveLength(0)
   })
 
-  it('motion=true 归一为 ascii：渲染背景层 canvas，且排在内容之前', async () => {
+  it('playMotion() 后挂出背景层 canvas，并开始排帧', async () => {
     const wrapper = mount(NeumorphismCard, {
-      props: { motion: true },
       slots: { header: '<h3>H</h3>', default: 'Body' },
     })
     await nextTick()
+    await playMotion(wrapper)
+
     const canvas = wrapper.find('.nm-card__motion')
     expect(canvas.exists()).toBe(true)
     expect(canvas.attributes('aria-hidden')).toBe('true')
     expect(wrapper.classes()).toContain('nm-card--motion')
     // 背景层：第一个子元素就是它，header/body 都排在后面（否则会盖住文字）
     expect(wrapper.element.firstElementChild).toBe(canvas.element)
+    expect(rafQueue).toHaveLength(1)
     wrapper.unmount()
   })
 
-  it("motion='ascii' 与 motion=true 等价", async () => {
-    const wrapper = mount(NeumorphismCard, { props: { motion: 'ascii' } })
+  it('驱动一帧：真的把像素写上去（putImageData + drawImage），随后继续排帧', async () => {
+    const wrapper = mount(NeumorphismCard)
     await nextTick()
-    expect(wrapper.find('.nm-card__motion').exists()).toBe(true)
+    await playMotion(wrapper)
+
+    driveFrame()
+    expect(calls.putImageData ?? 0).toBe(1)
+    expect(calls.drawImage ?? 0).toBe(1)
+    expect(rafQueue).toHaveLength(1)
     wrapper.unmount()
   })
 
-  it('不认识的效果名当关闭 —— 不静默半开', async () => {
-    const wrapper = mount(NeumorphismCard, { props: { motion: 'wave' as never } })
+  it('播完自动收场：摘掉画布、不再排帧', async () => {
+    const wrapper = mount(NeumorphismCard)
     await nextTick()
+    await playMotion(wrapper)
+
+    for (let i = 0; i < 400 && rafQueue.length; i++) driveFrame()
+    await nextTick()
+
     expect(wrapper.find('.nm-card__motion').exists()).toBe(false)
     expect(wrapper.classes()).not.toContain('nm-card--motion')
-  })
-
-  it('驱动一帧：真的把字符画上去，且按亮度档批量设样式', async () => {
-    const wrapper = mount(NeumorphismCard, { props: { motion: true } })
-    await nextTick()
-    // 开启后立刻排了首帧
-    expect(rafQueue).toHaveLength(1)
-    driveFrame()
-    expect(calls.clearRect ?? 0).toBe(1)
-    expect(calls.fillText ?? 0).toBeGreaterThan(20)
-    // 6 档亮度 → 每帧最多 6 次 fillStyle 切换（不是逐格设）
-    expect(calls.fillStyle ?? 0).toBeLessThanOrEqual(6)
+    expect(rafQueue).toHaveLength(0)
     wrapper.unmount()
   })
 
-  it('reduced-motion：只画一帧静止画面，不排下一帧', async () => {
-    stubEnvironment(true)
-    const wrapper = mount(NeumorphismCard, { props: { motion: true } })
+  it('播放中再调一次：从头重来，不会叠出第二条循环', async () => {
+    const wrapper = mount(NeumorphismCard)
     await nextTick()
-    expect(calls.fillText ?? 0).toBeGreaterThan(20)
+    await playMotion(wrapper)
+    driveFrame()
+    driveFrame()
+
+    await playMotion(wrapper)
+    expect(rafQueue).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('reduced-motion：playMotion() 什么都不做（不挂画布、不排帧）', async () => {
+    stubEnvironment(true)
+    const wrapper = mount(NeumorphismCard)
+    await nextTick()
+    await playMotion(wrapper)
+
+    expect(wrapper.find('.nm-card__motion').exists()).toBe(false)
+    expect(rafQueue).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('量不到尺寸（display:none）：不播，画布也不留在 DOM 里', async () => {
+    const wrapper = mount(NeumorphismCard)
+    await nextTick()
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue({
+      width: 0,
+      height: 0,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect)
+
+    await playMotion(wrapper)
+    expect(wrapper.find('.nm-card__motion').exists()).toBe(false)
     expect(rafQueue).toHaveLength(0)
     wrapper.unmount()
   })
 
   it('卸载后停止循环：不再排帧', async () => {
-    const wrapper = mount(NeumorphismCard, { props: { motion: true } })
+    const wrapper = mount(NeumorphismCard)
     await nextTick()
+    await playMotion(wrapper)
     driveFrame()
     expect(rafQueue).toHaveLength(1)
+
     wrapper.unmount()
     expect(rafQueue).toHaveLength(0)
-  })
-
-  it('关闭：先淡出（最后一帧渐隐）再摘画布，循环当场就停', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const wrapper = mount(NeumorphismCard, { props: { motion: true } })
-    await nextTick()
-    driveFrame()
-
-    await wrapper.setProps({ motion: false })
-    await nextTick()
-    // 不是「关灯」：画布还在、挂着淡出态，定位上下文（类）也还没撤
-    expect(wrapper.find('.nm-card__motion').exists()).toBe(true)
-    expect(wrapper.find('.nm-card__motion--fading').exists()).toBe(true)
-    expect(wrapper.classes()).toContain('nm-card--motion')
-    // 绘制循环是立刻停的，只有元素退场被推迟
-    expect(rafQueue).toHaveLength(0)
-
-    vi.advanceTimersByTime(600)
-    await nextTick()
-    expect(wrapper.find('.nm-card__motion').exists()).toBe(false)
-    expect(wrapper.classes()).not.toContain('nm-card--motion')
-    wrapper.unmount()
-  })
-
-  it('淡出期间重新开启：原地接回同一个画布，不会被摘掉重建', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const wrapper = mount(NeumorphismCard, { props: { motion: true } })
-    await nextTick()
-    const canvas = wrapper.find('.nm-card__motion').element
-
-    await wrapper.setProps({ motion: false })
-    await nextTick()
-    expect(wrapper.find('.nm-card__motion--fading').exists()).toBe(true)
-
-    // 淡到一半又点开
-    vi.advanceTimersByTime(200)
-    await wrapper.setProps({ motion: true })
-    await nextTick()
-    expect(wrapper.find('.nm-card__motion--fading').exists()).toBe(false)
-    expect(wrapper.find('.nm-card__motion').element).toBe(canvas)
-
-    // 原先那个「摘元素」的定时器必须已经作废，否则会画着画着把画布抽走
-    vi.advanceTimersByTime(1200)
-    await nextTick()
-    expect(wrapper.find('.nm-card__motion').exists()).toBe(true)
-    wrapper.unmount()
   })
 })

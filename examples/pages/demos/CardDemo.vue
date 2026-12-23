@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { DemoPlayground, DemoField, type DemoStage } from '../../demo'
 
 type CardGlass = 'none' | 'float' | 'raised' | 'pressed'
@@ -20,39 +20,17 @@ const hoverable = ref<CardHover>('none')
 const radius = ref(24)
 const squircle = ref(false)
 /**
- * 卡面动态效果：ASCII 字符波（背景层，不挡内容）。
+ * 卡面动态效果：ASCII 字符扫掠。
  *
- * 组件侧 `motion` 是**持续**效果——prop 开着就一直播。示例把触发权交给右侧按钮：
- * 点一下播 `MOTION_MS` 毫秒后自动收场，播放中再点立即停，方便反复看同一段波形。
- * 这是演示手法，不是组件限制：真实页面想常开就常开（`motion="ascii"` 常驻）。
+ * 组件不自动播——它暴露了一个 `playMotion()`，什么时候调由调用方决定。
+ * 示例把触发权交给右侧按钮：点一下播一次（播完组件自己收场）。
  */
-const MOTION_MS = 5000
-const motionPlaying = ref(false)
-let motionTimer: ReturnType<typeof setTimeout> | undefined
+const cardRef = ref<{ playMotion: () => void } | null>(null)
 
-/** 收场（按钮第二下 / 自动到时 / 卸载）：状态与定时器一起清，避免退出后还留个回调 */
-function stopMotion() {
-  motionPlaying.value = false
-  if (motionTimer !== undefined) {
-    clearTimeout(motionTimer)
-    motionTimer = undefined
-  }
-}
-
-/** 右侧按钮的触发器：没在播就开始，正在播就停 */
 function playMotion() {
-  if (motionPlaying.value) {
-    stopMotion()
-    return
-  }
-  motionPlaying.value = true
-  motionTimer = setTimeout(stopMotion, MOTION_MS)
+  cardRef.value?.playMotion()
 }
 
-onBeforeUnmount(stopMotion)
-
-/** 组件认 `false | 'ascii'`：关闭必须显式传 `false`，`undefined` 会把全局配置放回来 */
-const motionValue = computed<false | 'ascii'>(() => (motionPlaying.value ? 'ascii' : false))
 /** 头部 / 底部插槽：卡片只有这两个「结构位」，其余全是材质参数 */
 const showHeader = ref(false)
 const showFooter = ref(false)
@@ -119,7 +97,6 @@ function reset() {
   hoverable.value = 'none'
   radius.value = 24
   squircle.value = false
-  stopMotion()
   showHeader.value = false
   showFooter.value = false
 }
@@ -132,19 +109,36 @@ function useGlass() {
 
 // ---- 实时代码片段 ----
 const snippet = computed(() => {
-  const attrs: string[] = []
+  // ref 必须带上：动效的触发权在调用方 —— 外面哪个按钮想播，就调 cardRef.playMotion()
+  const attrs = ['ref="cardRef"']
   if (elevation.value !== 2) attrs.push(`:elevation="${elevation.value}"`)
   if (glass.value !== 'none') attrs.push(`glass="${glass.value}"`)
   if (hoverable.value !== 'none') attrs.push(`hoverable="${hoverable.value}"`)
   if (radius.value !== 24) attrs.push(`:radius="${radius.value}"`)
   if (squircle.value) attrs.push('squircle')
-  if (motionValue.value) attrs.push('motion="ascii"')
-  const open = attrs.length ? `<NeumorphismCard ${attrs.join(' ')}>` : '<NeumorphismCard>'
   const slots = [
     showHeader.value ? '  <template #header>卡片标题</template>' : '',
     showFooter.value ? '  <template #footer>底部信息</template>' : '',
   ].filter(Boolean)
-  return `${open}\n${slots.length ? slots.join('\n') + '\n' : ''}  卡片内容\n</NeumorphismCard>`
+  const card = [
+    `<NeumorphismCard ${attrs.join(' ')}>`,
+    ...slots,
+    '  卡片内容',
+    '</NeumorphismCard>',
+  ].join('\n')
+  return [
+    '<script setup lang="ts">',
+    "import { ref } from 'vue'",
+    'const cardRef = ref()',
+    // 拆开写：SFC 解析器按文本找 script 的闭合标签，字符串里出现整段会提前截断本文件
+    '</' + 'script>',
+    '',
+    card,
+    '<!-- 把卡片的字符扫掠绑到任意按钮上：调 playMotion() 播一次 -->',
+    '<NeumorphismButton @click="cardRef?.playMotion()">',
+    '  播放 ASCII 字符扫掠',
+    '</NeumorphismButton>',
+  ].join('\n')
 })
 </script>
 
@@ -153,13 +147,13 @@ const snippet = computed(() => {
     <h4 class="demo-label">展示 + 配置（左侧实时预览，右侧调整参数）</h4>
     <DemoPlayground v-model:stage="stage" :snippet="snippet">
       <NeumorphismCard
+        ref="cardRef"
         :elevation="elevation"
         :glass="glassValue"
         :hoverable="hoverableValue"
         :radius="radius"
         :squircle="squircle"
-        :motion="motionValue"
-        :style="{ width: '260px', minHeight: motionPlaying ? '140px' : undefined }"
+        style="width: 260px"
       >
         <template v-if="showHeader" #header>
           <strong style="font-size: 13px">卡片标题</strong>
@@ -177,17 +171,16 @@ const snippet = computed(() => {
         elevation=<b>{{ elevation }}</b> · glass=<b>{{ glass }}</b> · hoverable=<b>{{
           hoverable
         }}</b>
-        · radius=<b>{{ radius }}px</b> · squircle=<b>{{ squircle }}</b> · motion=<b>{{
-          motionPlaying ? '播放中' : '关'
-        }}</b>
+        · radius=<b>{{ radius }}px</b> · squircle=<b>{{ squircle }}</b>
       </template>
 
       <template #hint>
         悬停膨胀 / 下沉都不跨越 0 线（±4 封顶，回到 0 就停），所以 <code>-2</code> 膨胀是回到 0
-        而不是到 +4；玻璃档位只在彩色背景上看得到磨砂。字符波由右侧「播放 ASCII 动效」按钮触发， 播
-        5 秒自动收场（播放中再点立即停）。它是背景层（内容压在它上面），指针划过会带涟漪， 系统开启
-        reduced-motion 时降级成一张静止画面。注意这只是示例的演示手法——组件里的
-        <code>motion</code> 是持续效果，想让某张卡片常开就一直传 <code>motion="ascii"</code>。
+        而不是到 +4；玻璃档位只在彩色背景上看得到磨砂。卡面动效不是 prop：组件暴露了
+        <code>playMotion()</code
+        >，右侧按钮点一下调一次（播完自己收场，画布自动摘掉），绑定写法见下方
+        代码片段——什么时候播由调用方决定。它是背景层（内容压在它上面）；系统开启 reduced-motion 时
+        <code>playMotion()</code> 什么都不做。
       </template>
 
       <template #config>
@@ -211,14 +204,10 @@ const snippet = computed(() => {
           <NeumorphismSwitch v-model="squircle" :size="24" />
         </DemoField>
 
-        <DemoField label="动态 motion" :value="motionPlaying ? '播放中' : '就绪'">
-          <NeumorphismButton
-            :variant="motionPlaying ? 'pressed' : 'raised'"
-            :size="32"
-            @click="playMotion()"
+        <DemoField label="卡面动效">
+          <NeumorphismButton :size="32" @click="playMotion()"
+            >播放 ASCII 字符扫掠</NeumorphismButton
           >
-            {{ motionPlaying ? '停止' : '播放 ASCII 动效' }}
-          </NeumorphismButton>
         </DemoField>
 
         <DemoField label="插槽">
