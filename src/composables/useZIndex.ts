@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { getCurrentInstance, inject, provide, ref, type InjectionKey } from 'vue'
 
 /**
  * Pre-defined z-index layers (static base values).
@@ -32,6 +32,26 @@ export const Z_LAYERS = {
 export const Z_STRIDE = 1000
 
 export type ZLayer = keyof typeof Z_LAYERS
+
+// ---------------------------------------------------------------------------
+// Nested floating-layer depth（provide / inject）
+//
+// 静态层级表里 dropdown(100) < popover(300)：浮层**里**再开的浮层（Popover 里的
+// Select 下拉）按数值推不出来"谁后开谁在上"，于是落在外层之下——2026-12 面板
+// 报障：会话模型浮层里的供应商下拉只露出底边一截，点不到；点到了也会先把浮层
+// 关掉（下拉是 teleport 到 body 的，DOM 上不在浮层里）。
+//
+// 所以由浮层组件 provide 一层深度，其 slot 子树里的浮层每层 +Z_STRIDE：
+// dropdown 100 → 1100，压过外层 popover(300)。组件外（单测 / 工具函数）读不到
+// 注入，depth = 0，与旧值完全一致。
+// ---------------------------------------------------------------------------
+
+const Z_DEPTH_KEY: InjectionKey<number> = Symbol('nm-z-depth')
+
+/** 浮层组件（NeumorphismPopover）在 setup 里调用：让 slot 子树里的浮层比自己高一档。 */
+export function provideZDepth(): void {
+  provide(Z_DEPTH_KEY, inject(Z_DEPTH_KEY, 0) + 1)
+}
 
 // ---------------------------------------------------------------------------
 // Module-level overlay stack (shared across all component instances)
@@ -71,6 +91,9 @@ const overlayCount = ref(0)
  * ```
  */
 export function useZIndex() {
+  // 组件外（单测 / 工具函数）没有实例：inject 会告警，先判一下
+  const depth = getCurrentInstance() ? inject(Z_DEPTH_KEY, 0) : 0
+
   /**
    * Compute the actual z-index for a given layer in the current context.
    *
@@ -90,8 +113,8 @@ export function useZIndex() {
       return base + Math.max(0, overlayCount.value - 1) * Z_STRIDE
     }
     // Floating elements: always offset by full overlay depth to stay above
-    // every active overlay mask.
-    return base + overlayCount.value * Z_STRIDE
+    // every active overlay mask; 嵌套浮层（浮层里再开的浮层）再加 depth 档。
+    return base + overlayCount.value * Z_STRIDE + depth * Z_STRIDE
   }
 
   /**

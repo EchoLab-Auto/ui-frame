@@ -3,7 +3,7 @@ import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { usePopover } from '@/composables/usePopover'
 import { useFloatingPosition } from '@/composables/useFloatingPosition'
 import { useNeumorphismSetup } from '@/extensions/createComponent'
-import { useZIndex } from '@/composables/useZIndex'
+import { useZIndex, provideZDepth } from '@/composables/useZIndex'
 import { generateId } from '@/utils'
 import type { PopoverPosition, PopoverTrigger } from '@/composables/usePopover'
 
@@ -51,6 +51,9 @@ const resolvedShowArrow = computed(() =>
 
 // ---- Use headless popover composable ----
 const { getZIndex } = useZIndex()
+// 浮层里再开的浮层（Select 下拉等）要比本浮层高一档 —— 见 useZIndex 的 Z_DEPTH_KEY。
+// 放在 useZIndex() 之后：本组件自己的 z-index 仍按外层深度算。
+provideZDepth()
 const {
   isOpen,
   show,
@@ -185,6 +188,18 @@ const computedStyle = computed(() => {
 })
 
 // ---- Click-outside detection ----
+/**
+ * 浮层里再开出来的浮层：NeumorphismSelect / AutoComplete 的下拉是 teleport 到
+ * body 的，DOM 上不在 `popoverRef` 里 —— 点到它们不能被当成「点了外面」，否则
+ * 点一个选项就先把自己的浮层关掉（2026-12 面板「会话模型」报障：点开供应商下拉
+ * 只剩漏出底边的一截，点一下浮层就没了）。与 Panel 的 floating-layer 同一口径。
+ */
+const NESTED_LAYER_SELECTOR = [
+  '.nm-select__dropdown',
+  '.nm-autocomplete__dropdown',
+  '.nm-menu__submenu',
+].join(', ')
+
 function onDocumentClick(event: MouseEvent) {
   if (!isOpen.value || props.disabled) return
 
@@ -193,6 +208,8 @@ function onDocumentClick(event: MouseEvent) {
   // Check if click is inside the trigger or the popover content
   if (triggerRef.value?.contains(target)) return
   if (popoverRef.value?.contains(target)) return
+  const el = target.nodeType === Node.ELEMENT_NODE ? (target as Element) : target.parentElement
+  if (el?.closest?.(NESTED_LAYER_SELECTOR)) return
 
   hide()
 }

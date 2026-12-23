@@ -15,8 +15,9 @@
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { h, nextTick } from 'vue'
 import NeumorphismPopover from './NeumorphismPopover.vue'
+import NeumorphismSelect from '../NeumorphismSelect/NeumorphismSelect.vue'
 
 const originalWidth = window.innerWidth
 const originalHeight = window.innerHeight
@@ -133,5 +134,70 @@ describe('NeumorphismPopover 视口夹边', () => {
     const box = boxOf(popover!)
     // 居中：left 锚点 = 触发器水平中心 460，盒左 = 460 - 200/2 = 360
     expect(Math.round(box.left)).toBe(360)
+  })
+})
+
+describe('NeumorphismPopover 里的嵌套浮层（Select 下拉）', () => {
+  it('浮层里的 NeumorphismSelect 下拉层级高过外层浮层（depth +1 档）', async () => {
+    setViewport(1024, 700)
+    const wrapper = mount(NeumorphismPopover, {
+      props: { position: 'auto', trigger: 'click', offset: 8 },
+      slots: {
+        default: '<button class="trg">open</button>',
+        content: () => h(NeumorphismSelect, { options: [{ label: 'a', value: 'a' }] }),
+      },
+      global: { stubs: { teleport: false, transition: false } },
+      attachTo: document.body,
+    })
+    wrappers.push(wrapper)
+    await wrapper.find('.trg').trigger('click')
+    await nextTick()
+    await nextTick()
+    const select = document.querySelector('.nm-select') as HTMLElement | null
+    expect(select, '浮层里应渲染出 NeumorphismSelect').toBeTruthy()
+    select!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await nextTick()
+    await nextTick()
+    const dropdown = document.querySelector('.nm-select__dropdown') as HTMLElement | null
+    expect(dropdown, '下拉应已展开').toBeTruthy()
+    const popover = document.querySelector('.nm-popover') as HTMLElement | null
+    const ddZ = Number.parseInt(dropdown!.style.zIndex || '0', 10)
+    const popZ = Number.parseInt(popover?.style.zIndex || '0', 10)
+    expect(ddZ).toBeGreaterThan(popZ)
+    wrapper.unmount()
+  })
+
+  it('点到 teleport 到 body 的 .nm-select__dropdown 不算「点了外面」', async () => {
+    setViewport(1024, 700)
+    const { wrapper } = await mountAt({ top: 300, bottom: 340, left: 400, right: 520 })
+    expect(document.querySelector('.nm-popover--visible')).toBeTruthy()
+
+    // 下拉是 NeumorphismSelect teleport 到 body 的节点，DOM 上不在 .nm-popover 里
+    const dropdown = document.createElement('div')
+    dropdown.className = 'nm-select__dropdown'
+    dropdown.innerHTML = '<div class="nm-select__option">选项</div>'
+    document.body.appendChild(dropdown)
+
+    dropdown
+      .querySelector('.nm-select__option')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    // hide() 是 100ms 的延时关闭：等过它再断言，才真的锁住「不关」这条
+    await new Promise(resolve => setTimeout(resolve, 150))
+    await nextTick()
+    expect(document.querySelector('.nm-popover--visible')).toBeTruthy()
+    dropdown.remove()
+    wrapper.unmount()
+  })
+
+  it('点到真正的页面上其它地方仍然关闭', async () => {
+    const { wrapper } = await mountAt({ top: 300, bottom: 340, left: 400, right: 520 })
+    const elsewhere = document.createElement('div')
+    document.body.appendChild(elsewhere)
+    elsewhere.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await new Promise(resolve => setTimeout(resolve, 150))
+    await nextTick()
+    expect(document.querySelector('.nm-popover--visible')).toBeNull()
+    elsewhere.remove()
+    wrapper.unmount()
   })
 })

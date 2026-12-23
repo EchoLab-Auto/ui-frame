@@ -85,7 +85,7 @@ export { useFocusStack } from './composables/useFocusStack'
 export type { FocusStack } from './composables/useFocusStack'
 
 // Composables — z-index layering system
-export { useZIndex, Z_LAYERS, Z_STRIDE } from './composables/useZIndex'
+export { useZIndex, Z_LAYERS, Z_STRIDE, provideZDepth } from './composables/useZIndex'
 export type { ZLayer } from './composables/useZIndex'
 
 // Composables — swipe gestures

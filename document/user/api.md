@@ -2865,6 +2865,8 @@ import { useZIndex, Z_LAYERS, Z_STRIDE } from '@echolab-auto/ui-frame'
 const { getZIndex, registerOverlay, overlayCount } = useZIndex()
 // getZIndex(layer) —— 浮层元素自动叠加 overlayCount × Z_STRIDE，保证渲染在遮罩之上
 // registerOverlay() —— Modal/Drawer 打开时注册，返回注销函数（关闭时调用）
+// provideZDepth()  —— 浮层组件（NeumorphismPopover）在 setup 里调用：slot 子树里
+//                     再开的浮层（Select 下拉等）每层 +Z_STRIDE，压过外层浮层
 ```
 
 ---

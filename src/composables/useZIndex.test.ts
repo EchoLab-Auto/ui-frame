@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { useZIndex, Z_LAYERS, Z_STRIDE } from './useZIndex'
+import { defineComponent, h } from 'vue'
+import { mount } from '@vue/test-utils'
+import { useZIndex, Z_LAYERS, Z_STRIDE, provideZDepth } from './useZIndex'
 
 // The overlay stack is module-level — reset between tests by simulating
 // the cleanup of any lingering registrations. Since the stack is internal,
@@ -177,6 +179,74 @@ describe('useZIndex', () => {
     it('is greater than the maximum base value', () => {
       const maxBase = Math.max(...Object.values(Z_LAYERS))
       expect(Z_STRIDE).toBeGreaterThan(maxBase)
+    })
+  })
+
+  describe('嵌套浮层深度（provideZDepth）', () => {
+    function zIndexOfInner(innerLayer: 'dropdown' | 'popover') {
+      let got = -1
+      const Inner = defineComponent({
+        setup() {
+          const { getZIndex } = useZIndex()
+          got = getZIndex(innerLayer)
+          return () => h('div')
+        },
+      })
+      const Outer = defineComponent({
+        setup() {
+          provideZDepth()
+          return () => h('div', [h(Inner)])
+        },
+      })
+      const wrapper = mount(Outer)
+      wrapper.unmount()
+      return got
+    }
+
+    it('浮层里再开的浮层高过外层浮层（dropdown 100 → 1100）', () => {
+      expect(zIndexOfInner('dropdown')).toBe(Z_LAYERS.dropdown + Z_STRIDE)
+      // 必须压过外层 popover（300）
+      expect(zIndexOfInner('dropdown')).toBeGreaterThan(Z_LAYERS.popover)
+    })
+
+    it('两层嵌套再加一档', () => {
+      let got = -1
+      const Inner = defineComponent({
+        setup() {
+          const { getZIndex } = useZIndex()
+          got = getZIndex('dropdown')
+          return () => h('div')
+        },
+      })
+      const Middle = defineComponent({
+        setup() {
+          provideZDepth()
+          return () => h('div', [h(Inner)])
+        },
+      })
+      const Outer = defineComponent({
+        setup() {
+          provideZDepth()
+          return () => h('div', [h(Middle)])
+        },
+      })
+      const wrapper = mount(Outer)
+      wrapper.unmount()
+      expect(got).toBe(Z_LAYERS.dropdown + 2 * Z_STRIDE)
+    })
+
+    it('不在浮层里时深度为 0（旧值不变）', () => {
+      let got = -1
+      const Inner = defineComponent({
+        setup() {
+          const { getZIndex } = useZIndex()
+          got = getZIndex('dropdown')
+          return () => h('div')
+        },
+      })
+      const wrapper = mount(Inner)
+      wrapper.unmount()
+      expect(got).toBe(Z_LAYERS.dropdown)
     })
   })
 })

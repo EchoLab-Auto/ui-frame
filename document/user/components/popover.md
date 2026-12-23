@@ -80,7 +80,7 @@ app.use(NeumorphismUI, { popover: { position: 'auto', offset: 12, showArrow: tru
 
 ### 关闭路径（全覆盖）
 
-- 点击外部：document capture 阶段监听 click，触发器与面板内部点击不关闭
+- 点击外部：document capture 阶段监听 click，触发器与面板内部点击不关闭；浮层里再开出来的浮层（Select / AutoComplete 下拉、菜单子菜单，teleport 到 body）上的点击也不算外部
 - `Esc` 关闭；`Tab` 焦点移出触发器与面板之外后关闭（nextTick 校验焦点落点）
 - `focus` 触发下 `focusout` 经 nextTick 确认焦点未落入面板才隐藏
 
@@ -90,7 +90,7 @@ app.use(NeumorphismUI, { popover: { position: 'auto', offset: 12, showArrow: tru
 
 ### 进出场与层级
 
-0.25s 淡入 + 朝触发器 6px 回弹（spring），0.15s 淡出。z-index 取全局 `useZIndex` 的 `popover` 层（基础 300），Modal / Drawer 打开时自动 +1000/层，面板始终浮在遮罩之上。Reduced-motion 下全部过渡移除。
+0.25s 淡入 + 朝触发器 6px 回弹（spring），0.15s 淡出。z-index 取全局 `useZIndex` 的 `popover` 层（基础 300），Modal / Drawer 打开时自动 +1000/层，面板始终浮在遮罩之上；面板里再开的浮层（Select 下拉）经 `provideZDepth()` 再加一档（+1000），压在外层浮层之上。Reduced-motion 下全部过渡移除。
 
 ---
 
