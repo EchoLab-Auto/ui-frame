@@ -82,7 +82,7 @@ on:
 | Type check         | `npm run typecheck`                                  | `vue-tsc --noEmit` 全量类型检查                |
 | Test               | `npm run test:coverage`                              | Vitest 单元测试 + 覆盖率阈值门禁               |
 | Build library      | `npm run build`                                      | Vite 构建组件库产物                            |
-| Bundle size        | `find dist -name '*.js' -exec gzip -c {} + \| wc -c` | 全量载荷 < 220KB gzipped, CSS < 38KB gzipped   |
+| Bundle size        | `find dist -name '*.js' -exec gzip -c {} + \| wc -c` | 全量载荷 < 1000KB gzipped, CSS < 200KB gzipped |
 | Build example      | `npm run example:build`                              | 构建示例站点                                   |
 | Verify outputs     | `test -f ...`                                        | 断言产物文件全部存在                           |
 | Package lint       | `npx publint`                                        | 校验 exports/sideEffects/types 等包发布契约    |

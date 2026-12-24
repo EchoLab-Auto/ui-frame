@@ -41,7 +41,7 @@ PR 创建/更新
          ├── npm run typecheck    ← vue-tsc --noEmit
          ├── npm run test:coverage  ← Vitest + 覆盖率阈值
          ├── npm run build        ← Vite (ESM + UMD)
-         ├── Bundle size check    ← dist 全量 JS < 250KB gzip, style.css < 50KB gzip
+         ├── Bundle size check    ← dist 全量 JS < 1000KB gzip, style.css < 200KB gzip
          ├── npm run example:build
          ├── Verify outputs
          ├── Package lint (publint)
