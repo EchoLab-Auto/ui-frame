@@ -1,3 +1,4 @@
+import { isOutsideClickIgnored } from '@/utils/outsideClick'
 import { ref, computed, watch, onBeforeUnmount, type Ref, type ComputedRef } from 'vue'
 
 export interface SelectOption {
@@ -353,10 +354,12 @@ export function useSelect(opts: UseSelectOptions): UseSelectReturn {
   }
 
   function handleBlur(relatedTarget: EventTarget | null, currentTarget: HTMLElement) {
-    if (!currentTarget.contains(relatedTarget as Node)) {
-      isOpen.value = false
-      resetTypeahead()
-    }
+    if (currentTarget.contains(relatedTarget as Node)) return
+    // 焦点落到「外点豁免区」（截图悬浮球那种浮层工具）不算离开——否则点一下球
+    // 就把刚展开的下拉收掉了
+    if (isOutsideClickIgnored(relatedTarget)) return
+    isOpen.value = false
+    resetTypeahead()
   }
 
   return {

@@ -9,6 +9,7 @@ import { normalizeNumericSize } from '@/utils/controlScale'
 import { FIELD_SCALE } from '@/utils/controlScales'
 import NeumorphismInput from '@/components/NeumorphismInput/NeumorphismInput.vue'
 import NeumorphismIcon from '@/components/NeumorphismIcon/NeumorphismIcon.vue'
+import { isOutsideClickIgnored } from '@/utils/outsideClick'
 
 export type { AutoCompleteOption as NeumorphismAutoCompleteOption }
 
@@ -132,6 +133,7 @@ function onDocumentClick(event: MouseEvent) {
   const target = event.target as Node
   if (triggerRef.value?.contains(target)) return
   if (dropdownRef.value?.contains(target)) return
+  if (isOutsideClickIgnored(event.target)) return
   close()
 }
 
@@ -223,6 +225,8 @@ function onInputBlur(event: FocusEvent) {
     if (dropdownRef.value && document.activeElement) {
       if (dropdownRef.value.contains(document.activeElement)) return
     }
+    // 焦点落在外点豁免区（截图悬浮球…）里不算离开
+    if (isOutsideClickIgnored(document.activeElement)) return
     emit('blur', event)
     close()
   }, 150)

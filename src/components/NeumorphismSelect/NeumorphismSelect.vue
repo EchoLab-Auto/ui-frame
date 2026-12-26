@@ -13,6 +13,7 @@ import NeumorphismFieldLabel from '@/components/NeumorphismField/NeumorphismFiel
 import NeumorphismFieldError from '@/components/NeumorphismField/NeumorphismFieldError.vue'
 import NeumorphismTag from '@/components/NeumorphismTag/NeumorphismTag.vue'
 import NeumorphismIcon from '@/components/NeumorphismIcon/NeumorphismIcon.vue'
+import { isOutsideClickIgnored } from '@/utils/outsideClick'
 
 export type { SelectOption as NeumorphismSelectOption }
 
@@ -344,6 +345,8 @@ watch([selectedOption, activeValue], () => {
 function onDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Node
   if (triggerRef.value?.contains(target) || dropdownRef.value?.contains(target)) return
+  // 豁免区（截图悬浮球之类的浮层工具）里的点击不算「点了外面」
+  if (isOutsideClickIgnored(event.target)) return
   isOpen.value = false
 }
 

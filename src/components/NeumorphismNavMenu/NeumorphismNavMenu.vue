@@ -8,6 +8,7 @@ import { useTheme } from '@/composables/useTheme'
 import NeumorphismPopover from '@/components/NeumorphismPopover/NeumorphismPopover.vue'
 import type { MenuItem } from '@/composables/useMenu'
 import NeumorphismIcon from '@/components/NeumorphismIcon/NeumorphismIcon.vue'
+import { isOutsideClickIgnored } from '@/utils/outsideClick'
 
 export type { MenuItem as NeumorphismMenuItemProps }
 
@@ -100,6 +101,7 @@ function onDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Node
   if (rootRef.value?.contains(target)) return
   if ((target as HTMLElement).closest?.('.nm-popover')) return
+  if (isOutsideClickIgnored(event.target)) return
   if (expandedKeysRef.value.length) expandedKeysRef.value.splice(0)
 }
 

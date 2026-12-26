@@ -6,6 +6,7 @@ import { useNeumorphismSetup } from '@/extensions/createComponent'
 import { useZIndex, provideZDepth } from '@/composables/useZIndex'
 import { generateId } from '@/utils'
 import type { PopoverPosition, PopoverTrigger } from '@/composables/usePopover'
+import { isOutsideClickIgnored } from '@/utils/outsideClick'
 
 export type { PopoverPosition, PopoverTrigger }
 
@@ -210,6 +211,8 @@ function onDocumentClick(event: MouseEvent) {
   if (popoverRef.value?.contains(target)) return
   const el = target.nodeType === Node.ELEMENT_NODE ? (target as Element) : target.parentElement
   if (el?.closest?.(NESTED_LAYER_SELECTOR)) return
+  // 豁免区（截图悬浮球之类的浮层工具）里的点击不算「点了外面」
+  if (isOutsideClickIgnored(event.target)) return
 
   hide()
 }
@@ -296,6 +299,8 @@ function onTriggerFocusOut(_event: FocusEvent) {
     nextTick(() => {
       const ae = document.activeElement
       if (!triggerRef.value?.contains(ae as Node) && !popoverRef.value?.contains(ae as Node)) {
+        // 焦点落在外点豁免区（截图悬浮球…）里不算离开
+        if (isOutsideClickIgnored(ae)) return
         hide()
       }
     })

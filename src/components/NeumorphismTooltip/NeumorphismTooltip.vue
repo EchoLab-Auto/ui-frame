@@ -6,6 +6,7 @@ import { useNeumorphismSetup } from '@/extensions/createComponent'
 import { useZIndex } from '@/composables/useZIndex'
 import { generateId } from '@/utils'
 import type { TooltipPosition, TooltipTrigger } from '@/composables/useTooltip'
+import { isOutsideClickIgnored } from '@/utils/outsideClick'
 
 export type { TooltipPosition, TooltipTrigger }
 
@@ -114,6 +115,7 @@ function onDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Node
   if (triggerRef.value?.contains(target)) return
   if (contentRef.value?.contains(target)) return
+  if (isOutsideClickIgnored(event.target)) return
   hide()
 }
 

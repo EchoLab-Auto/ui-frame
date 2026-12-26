@@ -2,6 +2,12 @@ export { GLASS_VARIANTS, glassClassNames, normalizeGlass } from './glass'
 export type { GlassValue, GlassVariant } from './glass'
 
 export {
+  OUTSIDE_CLICK_IGNORE_ATTR,
+  isOutsideClickIgnored,
+  isOutsideClickIgnoredEvent,
+} from './outsideClick'
+
+export {
   isBrowser,
   isServer,
   safeMatchMedia,
