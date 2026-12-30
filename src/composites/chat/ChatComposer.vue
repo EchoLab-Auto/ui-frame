@@ -48,6 +48,14 @@ export interface ChatComposerProps {
   glass?: GlassValue
   /** 聚焦（选中）特效，见 `ChatComposerFocusEffect` */
   focusEffect?: ChatComposerFocusEffect
+  /**
+   * 手机键盘右下角回车键的提示文案（`enterkeyhint`，2026-12）。
+   *
+   * 聊天输入框里回车 = 发送（见 `useChatInput.handleKeydown`），但手机键盘
+   * 默认显示「换行」——用户会以为回车只是换行。默认 `'send'` 让键面直接
+   * 写「发送」。传 `''` 可关闭（不设该属性）。
+   */
+  enterKeyHint?: string
 }
 
 const props = withDefaults(defineProps<ChatComposerProps>(), {
@@ -62,6 +70,7 @@ const props = withDefaults(defineProps<ChatComposerProps>(), {
   maxlength: undefined,
   glass: undefined,
   focusEffect: 'ring',
+  enterKeyHint: 'send',
 })
 
 export type ChatComposerEmits = {
@@ -160,6 +169,7 @@ const { handleKeydown, submit, canSubmit } = useChatInput({
         :rows="rows"
         :auto-resize="autoResize"
         :maxlength="maxlength"
+        :enterkeyhint="enterKeyHint || undefined"
         @update:model-value="emit('update:modelValue', $event)"
         @keydown="handleKeydown"
       />

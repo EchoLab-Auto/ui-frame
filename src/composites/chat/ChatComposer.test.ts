@@ -40,6 +40,13 @@ describe('ChatComposer', () => {
     expect(disabled.emitted('send')).toBeUndefined()
   })
 
+  it('输入框带 enterkeyhint=send（手机键盘回车键显示「发送」）', () => {
+    const wrapper = mountInput()
+    expect(wrapper.find('textarea').attributes('enterkeyhint')).toBe('send')
+    const custom = mountInput({ enterKeyHint: '' })
+    expect(custom.find('textarea').attributes('enterkeyhint')).toBeUndefined()
+  })
+
   it('cancelable 时渲染取消按钮并发出 cancel', async () => {
     const wrapper = mountInput({ cancelable: true })
     const cancel = wrapper.findAll('button').find(b => b.text() === '取消任务')

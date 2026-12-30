@@ -269,18 +269,89 @@ interface PanStart {
 let panStart: PanStart | null = null
 let panMoved = false
 
+// ---- Pinch zoom（双指捏合，infinite 画布；2026-12）----
+// 手机上画布此前只有「单指平移」——放大/缩小只能去点右侧的 +/- 按钮。
+// 这里用两根指针的距离比做缩放、中点位移做平移，并把「起始中点下的画布点」
+// 钉在当前中点下（内容跟着手指走）。
+const touchPointers = new Map<number, { x: number; y: number }>()
+interface PinchStart {
+  distance: number
+  zoom: number
+  panX: number
+  panY: number
+  /** 起始两指中点（相对 viewport 左上角，px） */
+  midX: number
+  midY: number
+}
+let pinchStart: PinchStart | null = null
+
+function beginPinch() {
+  const vp = viewportRef.value
+  const points = [...touchPointers.values()]
+  if (!vp || points.length < 2) return
+  const rect = vp.getBoundingClientRect()
+  const [a, b] = points
+  pinchStart = {
+    distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+    zoom: innerZoom.value,
+    panX: panX.value,
+    panY: panY.value,
+    midX: (a.x + b.x) / 2 - rect.left,
+    midY: (a.y + b.y) / 2 - rect.top,
+  }
+  smoothZoom.value = false
+}
+
+function updatePinch() {
+  const vp = viewportRef.value
+  const points = [...touchPointers.values()]
+  if (!vp || !pinchStart || points.length < 2) return
+  const rect = vp.getBoundingClientRect()
+  const [a, b] = points
+  const distance = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y))
+  const midX = (a.x + b.x) / 2 - rect.left
+  const midY = (a.y + b.y) / 2 - rect.top
+  const z = clampZoom(pinchStart.zoom * (distance / pinchStart.distance))
+  // 起始中点盖住的画布坐标，在缩放 + 两指移动后仍落在当前中点下
+  const cx = (pinchStart.midX - pinchStart.panX) / pinchStart.zoom
+  const cy = (pinchStart.midY - pinchStart.panY) / pinchStart.zoom
+  smoothZoom.value = false
+  panX.value = midX - cx * z
+  panY.value = midY - cy * z
+  if (z !== innerZoom.value) {
+    innerZoom.value = z
+    emit('update:modelValue', z)
+    emit('zoom-change', z)
+  }
+}
+
 function onPointerDown(e: PointerEvent) {
   const vp = viewportRef.value
-  if (!vp || e.button !== 0 || !canPan.value) return
-  // Scroll mode leaves touch to native overflow scroll; infinite mode pans
-  // via pointer events uniformly (viewport has touch-action: none)
-  if (e.pointerType === 'touch' && !resolvedInfinite.value) return
+  if (!vp || e.button !== 0) return
   const target = e.target as HTMLElement | null
   if (
     target?.closest('.nm-canvas__controls, button, a, input, textarea, select, [data-nm-no-pan]')
   ) {
     return
   }
+  // Scroll mode leaves touch to native overflow scroll; infinite mode pans
+  // via pointer events uniformly (viewport has touch-action: none)
+  if (e.pointerType === 'touch' && !resolvedInfinite.value) return
+  if (e.pointerType === 'touch') {
+    touchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerUp)
+    if (touchPointers.size >= 2) {
+      // 第二根手指落下 = 开始捏合：取消正在进行的单指平移，避免互相打架
+      panStart = null
+      isPanning.value = false
+      if (!pinchStart) beginPinch()
+      e.preventDefault()
+      return
+    }
+  }
+  if (!canPan.value) return
   panStart = {
     pointerId: e.pointerId,
     x: e.clientX,
@@ -297,6 +368,13 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
+  if (e.pointerType === 'touch' && touchPointers.has(e.pointerId)) {
+    touchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pinchStart) {
+      updatePinch()
+      return
+    }
+  }
   const vp = viewportRef.value
   if (!vp || !panStart || e.pointerId !== panStart.pointerId) return
   const dx = e.clientX - panStart.x
@@ -315,12 +393,22 @@ function onPointerMove(e: PointerEvent) {
   }
 }
 
-function onPointerUp() {
-  panStart = null
-  isPanning.value = false
-  window.removeEventListener('pointermove', onPointerMove)
-  window.removeEventListener('pointerup', onPointerUp)
-  window.removeEventListener('pointercancel', onPointerUp)
+function onPointerUp(e?: PointerEvent) {
+  if (e?.pointerType === 'touch') {
+    touchPointers.delete(e.pointerId)
+    if (touchPointers.size < 2) pinchStart = null
+  }
+  if (!panStart || !e || e.pointerId === panStart.pointerId) {
+    panStart = null
+    isPanning.value = false
+  }
+  if (touchPointers.size === 0) {
+    panStart = null
+    isPanning.value = false
+    window.removeEventListener('pointermove', onPointerMove)
+    window.removeEventListener('pointerup', onPointerUp)
+    window.removeEventListener('pointercancel', onPointerUp)
+  }
 }
 
 function onWindowKeyDown(e: KeyboardEvent) {

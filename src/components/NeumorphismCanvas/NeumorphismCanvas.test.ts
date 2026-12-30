@@ -70,6 +70,38 @@ describe('NeumorphismCanvas', () => {
     expect(wrapper.find('.nm-canvas__sizer').attributes('style') ?? '').not.toContain('gradient')
   })
 
+  it('双指捏合缩放（infinite 画布，2026-12）', async () => {
+    const wrapper = mount(NeumorphismCanvas, { props: { infinite: true, height: '400px' } })
+    const viewport = wrapper.find('.nm-canvas__viewport').element as Element
+    const fire = (target: EventTarget, type: string, init: Record<string, unknown>) => {
+      const ev = new Event(type, { bubbles: true, cancelable: true })
+      for (const [k, v] of Object.entries(init)) Object.defineProperty(ev, k, { value: v })
+      target.dispatchEvent(ev)
+    }
+    fire(viewport, 'pointerdown', {
+      pointerId: 1,
+      pointerType: 'touch',
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fire(viewport, 'pointerdown', {
+      pointerId: 2,
+      pointerType: 'touch',
+      button: 0,
+      clientX: 200,
+      clientY: 100,
+    })
+    // 两指距离 100 → 200：zoom 1 → 2
+    fire(window, 'pointermove', { pointerId: 2, pointerType: 'touch', clientX: 300, clientY: 100 })
+    const emits = wrapper.emitted('update:modelValue')!
+    expect(emits[emits.length - 1][0]).toBe(2)
+    fire(window, 'pointerup', { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100 })
+    fire(window, 'pointerup', { pointerId: 2, pointerType: 'touch', clientX: 300, clientY: 100 })
+    await wrapper.setProps({ modelValue: 2 })
+    expect(wrapper.find('.nm-canvas__zoom-text').text()).toBe('200%')
+  })
+
   it('Ctrl + wheel zooms in and emits the new value', async () => {
     const wrapper = mount(NeumorphismCanvas)
     const viewport = wrapper.find('.nm-canvas__viewport')
