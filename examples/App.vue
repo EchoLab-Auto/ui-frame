@@ -25,6 +25,7 @@ const navItems = [
   { path: '/doc', label: '文档组件' },
   { path: '/chat', label: '聊天组件' },
   { path: '/color-gamut', label: '色彩能力' },
+  { path: '/voice', label: '语音输入' },
 ]
 
 /**

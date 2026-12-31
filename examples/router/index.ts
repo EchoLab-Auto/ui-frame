@@ -31,6 +31,11 @@ const routes: RouteRecordRaw[] = [
     name: 'ColorGamut',
     component: () => import('../pages/ColorGamutPage.vue'),
   },
+  {
+    path: '/voice',
+    name: 'Voice',
+    component: () => import('../pages/VoicePage.vue'),
+  },
 ]
 
 /**
